@@ -196,6 +196,14 @@ try {
     Require-Result ($history.estimates.Count -eq 2 -and $history.estimates[1].total_cents -eq 294 -and $history.estimates[1].status -eq 'approved' -and $history.estimates[0].status -eq 'draft') 'immutable estimate history persists'
     Require-Result ($registry.storage -eq 'metadata_only' -and $registry.documents[0].document_id -eq $document.document_id) 'document metadata persists'
     Require-ProjectAuth $authRoutes[6..11]
+    Require-ProjectAuth (,@('GET','/licenses/third-party'))
+    $inventory = Invoke-ProjectAPI 'GET' '/licenses/third-party'
+    $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes([string]$inventory.notice))).ToLowerInvariant()
+    Require-Result ($inventory.notice -match '(?m)^ENTRIES=\d+ REVIEW_REQUIRED=\d+ UNIQUE_NOTICE_TEXTS=\d+$' -and $inventoryHash -eq $inventory.sha256) 'embedded dependency inventory digest'
+    $inventoryFile = Join-Path (Split-Path $exe -Parent) 'LICENSES/THIRD-PARTY-NOTICES.txt'
+    if (Test-Path -LiteralPath $inventoryFile) {
+        Require-Result ((Get-FileHash -LiteralPath $inventoryFile).Hash -eq $inventoryHash) 'embedded inventory matches package'
+    } elseif ($env:GITHUB_ACTIONS -eq 'true') { throw 'Packaged dependency inventory missing' }
     Write-Output 'VALENTINA_PROJECTS_SMOKE=PASS (human-qualified lead, unique project, cents/VAT, revisions, approval, registry, all 12 routes auth 401, restart)'
     Write-Output 'VALENTINA_RUNTIME_SMOKE=PASS (UI 200, intake 201/200/409/401, stale/future 401, CRM auth 401, restart 200, loopback)'
 } finally {

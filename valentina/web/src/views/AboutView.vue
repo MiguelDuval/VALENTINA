@@ -12,7 +12,10 @@
     <section aria-labelledby="licenses-title">
       <h2 id="licenses-title">Лицензии</h2>
       <p>VALENTINA использует изменённый интерфейс и локальный runtime scrypster/Huginn. Исходная лицензия — Business Source License 1.1, не OSI open source. Условия использования, Change Date и Change License приведены ниже полностью. Распространение и предоставление сервиса третьим лицам требуют отдельной проверки условий.</p>
-      <p>Инвентаризация лицензий frontend и транзитивных зависимостей ещё не завершена. Доступные сторонние уведомления включены в установленный пакет: LICENSES/THIRD-PARTY-NOTICES.txt.</p>
+      <p>Реестр зависимостей формируется для конкретной сборки Go и npm. Юридическая проверка лицензий и встроенных ресурсов ещё не завершена. Тот же реестр включён в пакет: LICENSES/THIRD-PARTY-NOTICES.txt.</p>
+      <button data-test="third-party-inventory" :disabled="noticeLoading" @click="loadNotices">{{ noticeLoading ? 'Загрузка реестра…' : 'Показать реестр зависимостей' }}</button>
+      <p v-if="noticeError" role="alert">{{ noticeError }}</p>
+      <template v-if="notices"><p>SHA256: {{ notices.sha256 }}</p><pre data-test="third-party-notices" class="notice-report">{{ notices.notice }}</pre></template>
       <p v-if="loading" role="status">Загрузка лицензии…</p>
       <p v-if="licenseError" role="alert">{{ licenseError }} <button @click="load">Повторить</button></p>
       <template v-if="license"><p>Коммит: {{ license.upstream_commit }}</p><pre>{{ license.license }}</pre></template>
@@ -26,6 +29,15 @@ import { apiFetch, ensureToken } from '../composables/useApi'
 const license = ref<{ license: string; upstream_commit: string } | null>(null)
 const loading = ref(false), busy = ref(false), acknowledged = ref(false), saved = ref(false)
 const licenseError = ref(''), backupError = ref('')
+const notices = ref<{ notice: string; sha256: string } | null>(null)
+const noticeLoading = ref(false), noticeError = ref('')
+async function loadNotices() {
+  if (noticeLoading.value) return
+  noticeLoading.value = true; noticeError.value = ''; notices.value = null
+  try { notices.value = await apiFetch('/api/v1/valentina/licenses/third-party') }
+  catch { noticeError.value = 'Не удалось загрузить реестр зависимостей.' }
+  finally { noticeLoading.value = false }
+}
 async function load() {
   loading.value = true; licenseError.value = ''; license.value = null
   try { license.value = await apiFetch('/api/v1/valentina/licenses') }
@@ -61,6 +73,7 @@ onMounted(load)
 section { margin-top: 28px; padding: 24px; border: 1px solid var(--border); border-radius: 12px; }
 p { line-height: 1.6; margin: 12px 0; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
+.notice-report { max-height: 480px; overflow: auto; }
 button { margin: 12px; padding: 10px 16px; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 [role=alert] { color: var(--danger, #b42318); }

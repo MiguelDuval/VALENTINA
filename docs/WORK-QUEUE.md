@@ -40,10 +40,10 @@ This queue is the product-level source of task priority. Status changes require 
 - VAL-INSTALLER-001 - WINDOWS CI PASS: exact commit `f1de0befced902f6b54098516a8d360f986ceee4`, Actions run #136 `45816694900`; SHA-labelled Setup and EXE artifacts confirmed. Verified hosted Windows install/upgrade/uninstall with synthetic retained data. Owner-machine Windows 11 acceptance and complete third-party licenses remain pending.
 
 ## Stage 7A - owner readiness (2026-11-26)
-- VAL-READINESS-001 Start Menu repeated local browser launch: IMPLEMENTED, local browser-launch Go tests / pinned patch apply PASS; real installed shortcut/Edge acceptance PENDING exact SHA GitHub CI.
-- VAL-READINESS-002 About/Licenses: IMPLEMENTED, exact pinned BSL and Russian Vue UI; local Vue typecheck and Vitest PASS. Complete transitive license inventory PENDING.
+- VAL-READINESS-001 Start Menu repeated local browser launch: WINDOWS CI #139 PASS (double installed shortcut readiness, same daemon, loopback and separate headless UI). Actual default Chrome opening on interactive owner Windows 11 remains unverified.
+- VAL-READINESS-002 About/Licenses: Stage 7B LOCAL QA PASS 2026-11-28, build-specific Go/npm inventory, same report embedded and installed, 512 entries / 293 distinct notices / all 126 previous vendor notices. Nine missing notice texts and asset/legal review remain open; see LICENSE-INVENTORY.md.
 - VAL-READINESS-003 Private CRM SQLite snapshot: IMPLEMENTED, local SQLite/WAL/concurrency/cleanup and authenticated runtime smoke PASS; size/integrity/SHA256 headers verified. This is CRM-only export, NOT credentials/settings backup or online restore.
-- VAL-READINESS-004 Publication: local QA PASS (Go/Vue/build/EXE/runtime/headless Edge), scoped commit/push and Windows CI for Stage 7A PENDING. No live feeds/NIM without source/key approval.
+- VAL-READINESS-004 Publication: Stage 7A WINDOWS CI #139 PASS, run 46188860243, commit c77260a5fa21a944a5495aaa4a284914cce4d6db; both SHA-labelled EXE and Setup artifacts confirmed. Stage 7B local QA PASS, exact new commit CI pending. No live feeds/NIM without source/key approval.
 ## Execution rules
 - Owner explicitly authorizes P2 hot inbound intake and P3 internet opportunity discovery as of 2026-11-18.
 - This authorization does not approve any particular source, terms, crawling scope, credential, public endpoint, recurring schedule or external write action.

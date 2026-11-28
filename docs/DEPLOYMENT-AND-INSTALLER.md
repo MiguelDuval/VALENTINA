@@ -131,7 +131,7 @@ Safety contract and negative package tests run before packaging. `scripts/test-i
 
 After all gates pass, `VALENTINA-installer-windows-x64-<GITSHA>` contains `VALENTINA-Setup-x64.exe`, `SHA256SUMS.txt` and `VALENTINA-INSTALLER-MANIFEST.json`, retained 30 days. The existing EXE artifact remains separate. No GitHub Release/tag is created. Tests do not use NIM secrets or live sources. GitHub Windows runner acceptance does **not** establish Windows 11 owner-machine acceptance, non-admin interactive UX, browser auto-opening, backup/restore or live provider/source readiness.
 
-Legal scope: full pinned BSL is installed verbatim. Available tracked vendored license/notice text is collected into one notices file, preserving paths/text. This is **not a complete frontend/transitive license inventory**; no fonts are added by this installer. About → Licenses UI and complete dependency audit remain acceptance limitations; this packaging pass does not rebuild the frontend solely to add that screen.
+Legal scope: full pinned BSL is installed verbatim. Stage 7B adds a build-specific dependency inventory and preserves all previous vendor notices; the EXE, package, Setup and About screen share the same report. Missing notice texts, exact bundle/asset attribution and legal clearance remain open; see LICENSE-INVENTORY.md.
 
 ### Кратко для владельца
 
@@ -148,4 +148,4 @@ The next isolated feature branch adds an explicit Start Menu `serve --open-brows
 
 A reachable Russian About/Licenses screen contains the byte-identical pinned BSL text and states that frontend/transitive third-party notice inventory is incomplete. In the same screen the operator may acknowledge private client data and manually download a CRM-only SQLite consistent snapshot (VACUUM INTO, integrity check, max 128 MiB, SHA256 verification and no-store bearer-auth route). It does not export Huginn settings, keys or other local profile files. Store this backup securely; no live restore/import flow is authorized or provided. Offline recovery of the CRM SQLite snapshot in a stopped, isolated profile needs a separately reviewed restore procedure.
 
-Independent local Go/Vue/EXE, synthetic localhost API/runtime and headless Edge browser E2E tests passed on 2026-11-26. GitHub CI for this new Stage 7A branch and genuine installed shortcut/Edge behavior have not yet been accepted. Never install or test against the owner's active profile without explicit separate approval.
+Stage 7A Windows CI #139 passed hosted install/upgrade/uninstall and double installed shortcut readiness with separate headless UI smoke. Real Chrome launch from the shortcut on the owner interactive desktop remains unverified. Never install or test against the owner active profile without explicit separate approval.

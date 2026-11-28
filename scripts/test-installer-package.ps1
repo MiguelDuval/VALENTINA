@@ -27,6 +27,9 @@ $manifest = @{
 }
 $manifestPath = Join-Path $package 'VALENTINA-BUILD-MANIFEST.json'
 function Save-Manifest { $manifest | ConvertTo-Json -Depth 6 | Set-Content $manifestPath }
+$notice = Join-Path $package 'LICENSES/THIRD-PARTY-NOTICES.txt'
+'Synthetic dependency notice' | Set-Content -LiteralPath $notice
+$manifest.license_inventory = @{status='review-required';notice_sha256=(Get-FileHash $notice).Hash}
 Save-Manifest
 "$hash  VALENTINA.exe" | Set-Content (Join-Path $package 'SHA256SUMS.txt')
 $license = Join-Path $package 'LICENSES/LICENSE.huginn.txt'
@@ -57,6 +60,9 @@ Reject 'EXE checksum file mismatch'
 'truncated license' | Set-Content $license
 Reject 'license must match pin verbatim'
 Copy-Item (Join-Path $repo 'upstream/huginn/LICENSE') $license -Force
+'Changed synthetic notice' | Set-Content -LiteralPath $notice
+Reject 'Dependency notice SHA256 mismatch'
+'Synthetic dependency notice' | Set-Content -LiteralPath $notice
 Reject 'NSIS 3.11 archive SHA256 mismatch'
 # Guard the full integration entry point on ordinary workstations.
 if ($env:GITHUB_ACTIONS -ne 'true') {

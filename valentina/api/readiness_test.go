@@ -25,6 +25,15 @@ func TestReadinessRoutes(t *testing.T) {
 		t.Fatal("license payload mismatch", err)
 	}
 	r = httptest.NewRecorder()
+	server.Routes()["GET /api/v1/valentina/licenses/third-party"](r, httptest.NewRequest("GET", "/api/v1/valentina/licenses/third-party", nil))
+	var notices map[string]string
+	if err = json.Unmarshal(r.Body.Bytes(), &notices); err != nil || r.Code != 200 || notices["notice"] != dependencyNotices || notices["sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(dependencyNotices))) {
+		t.Fatal("third-party inventory payload mismatch", err)
+	}
+	if r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("missing inventory cache protection")
+	}
+	r = httptest.NewRecorder()
 	server.Routes()["GET /api/v1/valentina/backup"](r, httptest.NewRequest("GET", "/api/v1/valentina/backup", nil))
 	if r.Code != 200 || !strings.HasPrefix(r.Body.String(), "SQLite format 3") {
 		t.Fatal("missing SQLite backup", r.Code)

@@ -216,6 +216,31 @@ try {
     if ($frontendBuildExitCode -ne 0) { Throw-BuildError "Build step failed" }
     Write-Host "Frontend production build passed." -ForegroundColor Green
     $validationResults.frontend_production_build = @{ status = "passed"; command = "npm run build"; result = "exit code 0" }
+    $licensesDir = Join-Path $packageDir "LICENSES"
+    New-Item -ItemType Directory -Path $licensesDir -Force | Out-Null
+    $noticePath = Join-Path $licensesDir "THIRD-PARTY-NOTICES.txt"
+    & node --test (Join-Path $Repo "scripts/test-license-inventory.mjs")
+    if ($LASTEXITCODE -ne 0) { Throw-BuildError "License inventory tests failed" }
+    & node (Join-Path $Repo "scripts/license-inventory.mjs") --output $noticePath $copy
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $noticePath -PathType Leaf)) { Throw-BuildError "License inventory generation failed" }
+    $noticeText = [IO.File]::ReadAllText($noticePath)
+    if ($noticeText -notmatch '(?m)^ENTRIES=(\d+) REVIEW_REQUIRED=(\d+) UNIQUE_NOTICE_TEXTS=(\d+)$') { Throw-BuildError "License inventory summary missing" }
+    $inventory = @{ status = "review-required"; notice_sha256 = (Get-FileHash -LiteralPath $noticePath).Hash.ToLowerInvariant(); entries = [int]$Matches[1]; review_required = [int]$Matches[2]; unique_notice_texts = [int]$Matches[3]; coverage = "Go build imports and npm lockfile; legal and embedded asset review remains open" }
+    if ($inventory.entries -lt 1 -or $inventory.unique_notice_texts -lt 1) { Throw-BuildError "Empty dependency inventory" }
+    # Preserve the installer notice coverage of the exact pinned predecessor.
+    $legacyNoticePaths = @(& git -C $Upstream -c core.quotepath=false ls-tree -r --name-only $ExpectedUpstreamSha -- vendor/ | Where-Object { (Split-Path $_ -Leaf) -match '^(LICENSE|NOTICE|COPYING)([.\-_].*)?$' })
+    if ($LASTEXITCODE -ne 0 -or $legacyNoticePaths.Count -lt 1) { Throw-BuildError "Could not enumerate pinned vendor notices" }
+    foreach ($path in $legacyNoticePaths) {
+        $legacyHash = (Get-FileHash -LiteralPath (Join-Path $copy $path)).Hash.ToLowerInvariant()
+        if (-not $noticeText.Contains("sha256:$legacyHash")) { Throw-BuildError "Previously shipped vendor notice missing from inventory" }
+    }
+    $inventory.legacy_vendor_notices = $legacyNoticePaths.Count
+    if ($Profile -eq "Full") {
+        $embeddedNotices = Join-Path $copy "internal/valentina/api/THIRD-PARTY-NOTICES.txt"
+        Copy-Item -LiteralPath $noticePath -Destination $embeddedNotices -Force
+        if ((Get-FileHash -LiteralPath $embeddedNotices).Hash -ne $inventory.notice_sha256) { Throw-BuildError "Embedded inventory hash mismatch" }
+    }
+    $validationResults.license_inventory = @{ status = "passed"; command = "node license-inventory.mjs"; result = "generated evidence; legal review remains open" }
     Write-Host "DEBUG: Step 4 - Patches applied" -ForegroundColor Green; Write-Host "All patches applied successfully." -ForegroundColor Green
     Push-Location $copy
     if ($Profile -eq "Full") {
@@ -245,6 +270,17 @@ try {
     $validationResults.windows_executable_compilation = @{ status = "passed"; command = "go build -tags embed_frontend -o VALENTINA.exe"; result = "exit code 0" }
     $exePath = Join-Path $packageDir "VALENTINA.exe"
     if (-not (Test-Path $exePath)) { Throw-BuildError "Build step failed" }
+    $linkedModules = @(& go version -m $exePath)
+    if ($LASTEXITCODE -ne 0) { Throw-BuildError "Could not enumerate linked Go modules" }
+    $linkedCount = 0
+    foreach ($line in $linkedModules) {
+        if ($line -match '^\s+dep\s+(\S+)\s+(\S+)') {
+            if (-not $noticeText.Contains("$($Matches[1])@$($Matches[2]) | Go runtime ")) { Throw-BuildError "Linked module missing from license inventory" }
+            $linkedCount++
+        }
+    }
+    if ($linkedCount -lt 1) { Throw-BuildError "Empty linked module inventory" }
+    $inventory.linked_go_modules = $linkedCount
     $exeSize = (Get-Item -LiteralPath $exePath).Length
     if ($exeSize -le 0) { Throw-BuildError "Build step failed" }
     Write-Host "EXE size: $exeSize bytes" -ForegroundColor Green
@@ -310,6 +346,7 @@ Verification:
             github_actions_run_url = "${env:GITHUB_SERVER_URL}/${env:GITHUB_REPOSITORY}/actions/runs/${env:GITHUB_RUN_ID}"
             github_repository = $env:GITHUB_REPOSITORY
         }
+        license_inventory = $inventory
         validation = $validationResults
         binary = @{
             file_name = "VALENTINA.exe"

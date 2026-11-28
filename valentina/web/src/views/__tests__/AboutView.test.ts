@@ -15,6 +15,16 @@ describe('About and CRM backup', () => {
   expect(w.text()).toContain('не завершена'); expect(w.text()).toContain('не полная копия')
   expect(w.get('button').attributes('disabled')).toBeDefined()
  })
+ it('loads the build-specific third-party inventory on request and renders it as text', async () => {
+  api.mockResolvedValueOnce({ license: '<complete license>', upstream_commit: 'pinned' })
+  api.mockResolvedValueOnce({ notice: '<synthetic notice>', sha256: 'a'.repeat(64) })
+  const w=mount(AboutView); await flushPromises()
+  expect(api).toHaveBeenCalledTimes(1)
+  await w.get('[data-test=third-party-inventory]').trigger('click'); await flushPromises()
+  expect(api).toHaveBeenCalledWith('/api/v1/valentina/licenses/third-party')
+  expect(w.get('[data-test=third-party-notices]').text()).toBe('<synthetic notice>')
+  expect(w.html()).not.toContain('<synthetic notice>')
+ })
  it('shows sanitized license error and retries', async () => {
   api.mockRejectedValueOnce(new Error('private internal detail'))
   const w=mount(AboutView);await flushPromises();expect(w.text()).toContain('Не удалось загрузить')

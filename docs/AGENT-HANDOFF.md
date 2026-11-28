@@ -1,5 +1,12 @@
 # VALENTINA — active agent handoff
 
+## 2026-11-28 Stage 7B - reproducible dependency license inventory
+
+- New isolated worktree VALENTINA-LICENSE-INVENTORY-20261128, feature/valentina-license-inventory-20261128 from accepted Stage 7A c77260a5fa21a944a5495aaa4a284914cce4d6db (CI #139 success, both artifacts). Canonical and Stage 7A preserved; Huginn pin unchanged.
+- Local QA PASS: Go 1.25 tests/vet/launcher/server compile, 46 Vitest, typecheck/Vite, EXE, synthetic runtime and headless browser E2E; same SHA-bound report in package/API/installer, all 126 previous vendor notices and 106/106 linked Go modules verified. 512 entries, 293 unique texts, nine missing-text items. Final report SHA256 FF5B2660F64A57811A526F3DCA9CA56BC06B9355E8C9B3417FC221864A35E6F6; EXE 68,253,696 bytes SHA256 43E679631820AA3B048FF847BC1395428F0BE6B872A5946EC78D95BFF3426B4D. Negative installer contract and hash-verified NSIS fixture compile PASS.
+- Details and unresolved exact-version notices in LICENSE-INVENTORY.md. Exact new commit CI pending; no owner-profile install, legal clearance, live RSS/NIM or external sends.
+
+
 ## 2026-11-26 Stage 7A - owner readiness acceptance (independent local QA)
 
 - Origin `MiguelDuval/VALENTINA`, feature branch `feature/valentina-owner-readiness-20261126`, base SHA `f1de0befced902f6b54098516a8d360f986ceee4`. Cline new session `1795701830658_zf3in` finished and stopped at idle; supervisor reviewed the dirty worktree. Canonical clone retains 122 user changes untouched. Pinned Huginn `f01c1d84c08b1de972d8cc268da25602598adff8` clean.

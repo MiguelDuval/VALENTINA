@@ -1,0 +1,1 @@
+VALENTINA third-party inventory not generated in source checkout. A prepared build is required.

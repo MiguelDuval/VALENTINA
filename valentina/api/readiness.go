@@ -13,6 +13,18 @@ import (
 //go:embed LICENSE.huginn.txt
 var huginnLicense string
 
+//go:embed THIRD-PARTY-NOTICES.txt
+var dependencyNotices string
+
+func (s *Server) handleThirdPartyLicenses(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	writeJSON(w, http.StatusOK, map[string]string{
+		"notice": dependencyNotices,
+		"sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(dependencyNotices))),
+	})
+}
+
 func (s *Server) handleLicenses(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]string{"license": huginnLicense, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(huginnLicense))), "upstream_commit": "f01c1d84c08b1de972d8cc268da25602598adff8"})

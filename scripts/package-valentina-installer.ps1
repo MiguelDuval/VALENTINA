@@ -47,6 +47,10 @@ $sums = Get-Content -LiteralPath (Join-Path $package 'SHA256SUMS.txt') -Raw
 Require ($sums.Trim() -match ('(?i)^' + $exeHash + '\s+VALENTINA\.exe$')) 'EXE checksum file mismatch'
 $license = Join-Path $upstream 'LICENSE'
 Require ((Hash (Join-Path $package 'LICENSES/LICENSE.huginn.txt')) -eq (Hash $license)) 'Packaged upstream license must match pin verbatim'
+$notice = Join-Path $package 'LICENSES/THIRD-PARTY-NOTICES.txt'
+Require (Test-Path -LiteralPath $notice -PathType Leaf) 'Missing dependency notice inventory'
+Require ($manifest.license_inventory.status -eq 'review-required' -and [string]$manifest.license_inventory.notice_sha256 -match '^[a-fA-F0-9]{64}$') 'Missing license inventory manifest'
+Require ((Hash $notice) -eq $manifest.license_inventory.notice_sha256) 'Dependency notice SHA256 mismatch'
 # Verify PE signature and AMD64 machine without executing the application.
 $stream = [IO.File]::OpenRead($exe)
 $reader = [IO.BinaryReader]::new($stream)
@@ -109,17 +113,7 @@ foreach ($name in @('VALENTINA.exe','VALENTINA-BUILD-MANIFEST.json','SHA256SUMS.
     Copy-Item -LiteralPath (Join-Path $package $name) -Destination (Join-Path $payload $name)
 }
 Copy-Item -LiteralPath $license -Destination (Join-Path $payload 'LICENSES/LICENSE.huginn.txt')
-# Only tracked license/notice text from the exact clean upstream, never fonts,
-# node_modules, credentials or recursively copied package contents.
-$notices = [Text.StringBuilder]::new()
-$null = $notices.AppendLine('Available pinned Huginn vendored dependency notices. Frontend/transitive inventory is incomplete; legal acceptance remains open.')
-$paths = @(& git -C $upstream ls-files 'vendor/*')
-Require ($LASTEXITCODE -eq 0) 'Could not enumerate pinned third-party notices'
-foreach ($path in ($paths | Where-Object { (Split-Path $_ -Leaf) -match '^(LICENSE|NOTICE|COPYING)([.\-_].*)?$' } | Sort-Object)) {
-    $null = $notices.AppendLine("`n===== $path =====")
-    $null = $notices.AppendLine([IO.File]::ReadAllText((Join-Path $upstream $path)))
-}
-[IO.File]::WriteAllText((Join-Path $payload 'LICENSES/THIRD-PARTY-NOTICES.txt'), $notices.ToString())
+Copy-Item -LiteralPath $notice -Destination (Join-Path $payload 'LICENSES/THIRD-PARTY-NOTICES.txt')
 @'
 VALENTINA — локальная тестовая сборка Windows x64
 Запустите VALENTINA из меню Пуск. Права администратора не нужны.
@@ -128,7 +122,7 @@ VALENTINA — локальная тестовая сборка Windows x64
 Никакие Go/Node/Python и модели устанавливать не требуется.
 Лицензия Huginn: LICENSES/LICENSE.huginn.txt (полный исходный текст).
 Доступные сторонние лицензии: LICENSES/THIRD-PARTY-NOTICES.txt.
-Инвентаризация лицензий frontend/transitive зависимостей пока неполная.
+Реестр зависимостей соответствует сборке; юридическая проверка и встроенные ресурсы требуют отдельного аудита.
 Это внутренняя тестовая сборка, не официальный релиз. Windows 11 acceptance отдельно.
 '@ | Set-Content -LiteralPath (Join-Path $payload 'README.txt') -Encoding utf8
 $candidate = Join-Path $work 'VALENTINA-Setup-x64.exe'
@@ -146,7 +140,7 @@ Copy-Item -LiteralPath $candidate -Destination (Join-Path $output 'VALENTINA-Set
 @{ schema_version=1; source_commit=$manifest.source.full_commit_sha; upstream=$pin; product_version=$version;
    nsis_version='3.11'; nsis_archive_sha256=$archiveHash; nsis_archive_url=$archiveUrl;
    binary=@{file_name='VALENTINA-Setup-x64.exe';sha256=$setupHash;file_size=$size}; payload_exe_sha256=$exeHash;
-   license_inventory='partial: pinned upstream and available vendored notices; frontend/transitive audit pending';
+   license_inventory=$manifest.license_inventory;
    acceptance='not established by compilation; run test-installer.ps1 on a disposable GitHub runner'
 } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $output 'VALENTINA-INSTALLER-MANIFEST.json') -Encoding utf8
 Write-Output "INSTALLER_COMPILE=PASS SETUP_SHA256=$setupHash SETUP_SIZE=$size"

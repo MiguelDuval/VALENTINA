@@ -53,6 +53,7 @@ function Check-Installed {
         Require (Test-Path (Join-Path $install $name)) "Missing installed file $name"
     }
     Require ((Get-FileHash (Join-Path $install 'LICENSES/LICENSE.huginn.txt')).Hash -eq (Get-FileHash (Join-Path $PSScriptRoot '../upstream/huginn/LICENSE')).Hash) 'Upstream license differs'
+    Require ((Get-FileHash (Join-Path $install 'LICENSES/THIRD-PARTY-NOTICES.txt')).Hash -eq $manifest.license_inventory.notice_sha256) 'Installed dependency notice differs'
     $key = $reg.OpenSubKey($regSubkey)
     Require ($null -ne $key) 'Missing HKCU registration'
     try {

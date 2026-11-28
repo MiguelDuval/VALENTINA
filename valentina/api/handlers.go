@@ -197,6 +197,7 @@ func (rl *intakeRateLimiter) checkRateLimit(clientIP string) bool {
 func (s *Server) Routes() map[string]http.HandlerFunc {
 	routes := map[string]http.HandlerFunc{
 		"GET /api/v1/valentina/licenses":                   s.handleLicenses,
+		"GET /api/v1/valentina/licenses/third-party":       s.handleThirdPartyLicenses,
 		"GET /api/v1/valentina/backup":                     s.handleCRMBackup,
 		"GET /api/v1/valentina/opportunities":              s.handleListOpportunities,
 		"POST /api/v1/valentina/opportunities":             s.handleCreateOpportunity,
