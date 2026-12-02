@@ -127,14 +127,12 @@ func (a *RSSAdapter) Fetch(ctx context.Context, sourceID, rawURL string) (*Fetch
 }
 
 func marshalRSSFeed(f RSSFeed) []byte {
-	out := "RSS Feed: " + f.Channel.Title + "\n"
+	var out strings.Builder
+	fmt.Fprintf(&out, "RSS Feed: %s\n", f.Channel.Title)
 	for _, item := range f.Channel.Item {
-		out += "\n- " + item.Title + "\n"
-		out += "  Link: " + item.Link + "\n"
-		out += "  Date: " + item.PubDate + "\n"
-		out += "  " + item.Description + "\n"
+		fmt.Fprintf(&out, "\n- %s\n  Link: %s\n  Date: %s\n  %s\n", item.Title, item.Link, item.PubDate, item.Description)
 	}
-	return []byte(out)
+	return []byte(out.String())
 }
 
 func atomLinkHref(links []AtomLink) string {
@@ -147,14 +145,12 @@ func atomLinkHref(links []AtomLink) string {
 }
 
 func marshalAtomFeed(f AtomFeed) []byte {
-	out := "Atom Feed: " + f.Title + "\n"
+	var out strings.Builder
+	fmt.Fprintf(&out, "Atom Feed: %s\n", f.Title)
 	for _, entry := range f.Entry {
-		out += "\n- " + entry.Title + "\n"
-		out += "  Link: " + atomLinkHref(entry.Link) + "\n"
-		out += "  Updated: " + entry.Updated + "\n"
-		out += "  " + entry.Summary + "\n"
+		fmt.Fprintf(&out, "\n- %s\n  Link: %s\n  Updated: %s\n  %s\n", entry.Title, atomLinkHref(entry.Link), entry.Updated, entry.Summary)
 	}
-	return []byte(out)
+	return []byte(out.String())
 }
 
 // FeedCandidate is an observation in a feed, never a verified article or demand.
@@ -165,7 +161,7 @@ type FeedCandidate struct {
 	PublishedAt *time.Time
 }
 
-const maxFeedBytes = 2 * 1024 * 1024
+const maxFeedBytes = 16 * 1024 * 1024
 
 // parseFeed is shared by Fetch and structured extraction. Reject malformed,
 // oversized and non-feed XML instead of treating it as a successful empty feed.

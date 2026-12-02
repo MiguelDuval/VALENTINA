@@ -25,6 +25,8 @@ This queue is the product-level source of task priority. Status changes require 
 - VAL-P3-003 Manual research pipeline — admission/recovery implemented 2026-11-24 on `feature/valentina-research-admission-recovery-20261124`: atomic all-source SQLite reservation, duplicate rejection, durable attempt quotas, startup interruption recovery and bounded cancellation persistence. Synthetic concurrent HTTP/store, quota, rollback, UTC midnight, reopen and cancellation tests added. Final verification evidence is in AGENT-HANDOFF; real approved external source and desktop acceptance remain open.
 - VAL-P3-004 Research operations UI — LOCAL CHECKS PASS 2026-11-24. Research shows sanitized busy/quota errors, stored status/counts/completion time, manual refresh and cancellation-request acknowledgement. Sources preserves approval reasons and displays nested limits. Nine Research/Sources tests pass within the 30-test targeted Vue suite. Evidence-only candidates remain unverified; real-source and desktop acceptance remain open.
 
+- VAL-P3-005 First-source onboarding — corrective implementation 2026-12-02: registry form, pending registration, explicit review and approval, official Atom template, direct search link, synthetic first-candidate and runtime/browser regression tests. Frontend 2028/2028 and targeted Go onboarding tests PASS (including first candidate persisted from synthetic RSS). Full build and runtime/browser verification pending. Live source and inference acceptance remain separate.
+
 ## P4 — AI enrichment and controlled automation
 - VAL-P4-001 NVIDIA NIM compatibility — BLOCKED until a local key is configured and live test approved.
 - VAL-P4-002 Scoped MCP tools — BLOCKED until source gateway is enforced.

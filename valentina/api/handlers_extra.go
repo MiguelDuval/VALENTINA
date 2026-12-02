@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -66,7 +67,11 @@ func (s *Server) handleApproveSource(w http.ResponseWriter, r *http.Request) {
 		termsReviewedAt = &t
 	}
 	now := time.Now().UTC()
-	if err := s.store.UpdateSource(r.Context(), sourceID, "approved", req.ApprovalReason, termsReviewedAt, &now, req.Notes); err != nil {
+	if termsReviewedAt == nil || termsReviewedAt.IsZero() || termsReviewedAt.After(now.Add(time.Minute)) || strings.TrimSpace(req.ApprovalReason) == "" {
+		writeError(w, http.StatusBadRequest, "explicit terms review and approval reason required")
+		return
+	}
+	if err := s.store.UpdateSource(r.Context(), sourceID, "approved", strings.TrimSpace(req.ApprovalReason), termsReviewedAt, &now, req.Notes); err != nil {
 		writeDomainError(w, err)
 		return
 	}
@@ -120,8 +125,8 @@ func (s *Server) handleTestSource(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
-	if !src.IsApproved() {
-		writeError(w, http.StatusBadRequest, "source not approved")
+	if !sourceRunnable(src) {
+		writeError(w, http.StatusBadRequest, "source not eligible for manual research")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{

@@ -379,6 +379,10 @@ func (s *Server) handleCreateSource(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := prepareSourceRegistration(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := s.store.CreateSource(r.Context(), &body); err != nil {
 		writeDomainError(w, err)
 		return

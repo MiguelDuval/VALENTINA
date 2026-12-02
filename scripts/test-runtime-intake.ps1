@@ -141,6 +141,23 @@ try {
     # Tokens remain in process memory; never print them or pass them on a command line.
     $localToken = Invoke-RestMethod -Uri ($base + '/api/v1/token') -TimeoutSec 5
     $script:crmHeaders = @{ Authorization = ('Bearer ' + $localToken.token) }
+    # New installation must be able to create and approve the first source using
+    # the same authenticated API as the UI. No external URL is fetched in CI.
+    $emptySources = Invoke-ProjectAPI 'GET' '/sources'
+    Require-Result ($emptySources.count -eq 0) 'fresh source registry is empty'
+    $source = Invoke-ProjectAPI 'POST' '/sources' @{
+        name='Synthetic runtime feed'; publisher='Example'; source_type='rss'; retrieval_method='rss'
+        base_url='https://example.com/feed.xml'; terms_url='https://example.com/terms'; approval_status='pending_review'
+        rate_limits=@{minimum_interval_seconds=900;max_parallel_requests=1;daily_request_limit=4;timeout_seconds=30;max_response_bytes=16777216}
+    } 201
+    $sourcePath = '/sources/' + $source.source_id
+    $pending = Invoke-ProjectAPI 'GET' '/sources'
+    Require-Result ($source.source_id -and $pending.count -eq 1 -and $pending.sources[0].approval_status -eq 'pending_review' -and -not $pending.sources[0].manual_run_allowed) 'source saved pending, not executable'
+    $null = Invoke-ProjectAPI 'POST' ($sourcePath+'/approve') @{approval_status='approved';approval_reason='Synthetic explicit review';terms_reviewed_at=[DateTime]::UtcNow.ToString('o')}
+    $approved = Invoke-ProjectAPI 'GET' '/sources'
+    Require-Result ($approved.sources[0].manual_run_allowed -eq $true -and $approved.sources[0].terms_reviewed_at) 'approved source executable'
+    $check = Invoke-ProjectAPI 'POST' ($sourcePath+'/test')
+    Require-Result ($check.status -eq 'ok') 'source policy check'
     foreach ($status in @('triage', 'qualified')) {
         $null = Invoke-ProjectAPI 'POST' '/review-decisions' @{entity_type='inbound_lead';entity_id=$first.LeadID;new_status=$status;decision_reason='Synthetic human review'} 201
     }
@@ -189,6 +206,12 @@ try {
     Require-Result ($afterRestart.Code -eq 200 -and $afterRestart.LeadID -eq $first.LeadID) 'idempotency persisted across restart'
     $localToken = Invoke-RestMethod -Uri ($base + '/api/v1/token') -TimeoutSec 5
     $script:crmHeaders = @{ Authorization = ('Bearer ' + $localToken.token) }
+    $restoredSources = Invoke-ProjectAPI 'GET' '/sources'
+    Require-Result ($restoredSources.sources[0].source_id -eq $source.source_id -and $restoredSources.sources[0].manual_run_allowed -eq $true) 'source approval persists across restart'
+    $null = Invoke-ProjectAPI 'POST' ($sourcePath+'/pause') @{approval_status='paused';approval_reason='Synthetic operator pause'}
+    $paused = Invoke-ProjectAPI 'GET' '/sources'
+    Require-Result ($paused.sources[0].approval_status -eq 'paused' -and -not $paused.sources[0].manual_run_allowed -and $paused.sources[0].terms_reviewed_at) 'pause blocks fetch and preserves terms review'
+    Write-Output 'VALENTINA_SOURCE_ONBOARDING_SMOKE=PASS (empty registry, create, explicit approval, policy check, restart, pause)'
     $restored = Invoke-ProjectAPI 'GET' $projectPath
     $history = Invoke-ProjectAPI 'GET' ($projectPath + '/estimates')
     $registry = Invoke-ProjectAPI 'GET' ($projectPath + '/documents')

@@ -56,6 +56,31 @@ try {
   assert.deepEqual(await nav.evaluateAll(items=>items.map(x=>x.getAttribute('aria-label'))), [
     'Главная','Поиск заказов','Найденные заказы','Входящие заявки','Проекты и сметы','Компании','Источники поиска','ИИ и автоматизация','Настройки'
   ])
+  await page.getByRole('link',{name:'Настроить источники',exact:true}).click()
+  await page.getByText('Источников пока нет.',{exact:false}).waitFor()
+  await page.locator('[data-test="starter-source"]').click()
+  assert.match(await page.locator('[data-test="source-url"]').inputValue(),/\.atom$/)
+  assert.equal(await page.locator('[data-test="source-reviewed"]').isChecked(),false)
+  await page.getByRole('button',{name:'Отмена',exact:true}).click()
+  await page.locator('[data-test="add-source"]').click()
+  for (const [field,value] of Object.entries({name:'Synthetic browser feed',publisher:'Example',url:'https://example.com/feed.xml',terms:'https://example.com/terms'})) {
+    await page.locator('[data-test="source-'+field+'"]').fill(value)
+  }
+  await page.locator('[data-test="source-reviewed"]').check()
+  await page.locator('[data-test="source-reason"]').fill('Synthetic explicit public feed review')
+  await page.locator('[data-test="source-save"]').click()
+  await page.getByRole('status').filter({hasText:'Источник добавлен и разрешён'}).waitFor()
+  await page.reload()
+  await page.locator('[data-test="source-card"]').filter({hasText:'Synthetic browser feed'}).waitFor()
+  const sourceRegistry=await api('/sources')
+  assert.equal(sourceRegistry.count,1)
+  assert.equal(sourceRegistry.sources[0].manual_run_allowed,true)
+  await page.getByRole('link',{name:/Перейти к поиску \(1\)/}).click()
+  await page.getByRole('heading',{name:'Поиск заказов',exact:true}).waitFor()
+  const start=page.getByRole('button',{name:'Запустить исследование',exact:true})
+  await start.waitFor()
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(x=>x.textContent.trim()==='Запустить исследование' && !x.disabled))
+  console.log('VALENTINA_FIRST_SOURCE_BROWSER=PASS (empty registry, starter preview, custom form, approval, persistence, search enabled; no external fetch)')
   await page.getByRole('button',{name:'ИИ и автоматизация',exact:true}).click()
   for (const route of ['/chat','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox']) {
     assert.equal(await page.locator('a[href="#'+route+'"]').count(),1,'AI destination '+route)

@@ -1,16 +1,17 @@
 <template>
   <div class="valentina-page">
     <div class="valentina-page-header">
-      <h1 class="valentina-page-title">Исследования</h1>
+      <h1 class="valentina-page-title">Поиск заказов</h1>
       <p class="valentina-page-subtitle">История исследований, прогресс запусков, источники сбоев и результаты проверки</p>
     </div>
 
     <div class="valentina-toolbar">
       <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources">{{ running ? 'Исследование выполняется…' : 'Запустить исследование' }}</button>
       <button type="button" class="valentina-btn" @click="refresh" :disabled="loading">Обновить</button>
-      <span v-if="!hasApprovedSources" class="valentina-toolbar-count" style="color: var(--valentina-red)">Нет утверждённых источников — настройте их на странице Источники</span>
+      <span v-if="!hasApprovedSources" class="valentina-toolbar-count" style="color: var(--valentina-red)">Нет разрешённых источников — <a href="#/valentina/sources" class="text-valentina-accent underline">Добавить источник поиска →</a></span>
       <span v-else class="valentina-toolbar-count">Ручной запуск утверждённых RSS/Atom. Результаты требуют ручной проверки.</span>
     </div>
+    <p v-if="hasApprovedSources" class="valentina-toolbar-count">Готовы к запуску: {{ sources.filter(s => s.manual_run_allowed).map(s => s.name).join(', ') }}. Чтение RSS/Atom не использует API модели ИИ.</p>
     <p v-for="s in sources.filter(s => !s.manual_run_allowed)" :key="s.source_id" class="valentina-toolbar-count">{{ s.name }}: {{ s.manual_run_reason || 'Запуск не разрешён сервером' }}</p>
     <p class="valentina-toolbar-count">Наблюдение в ленте — не подтверждённый заказ. Оригинальный URL, время наблюдения и выдержки доступны в карточке кандидата: <a href="#/valentina/opportunities">Открыть кандидатов</a>.</p>
 
@@ -18,7 +19,7 @@
     <div v-if="error" role="alert" class="valentina-error">{{ error }}</div>
     <div class="valentina-research-content">
       <div v-if="loading" class="valentina-loading">Загрузка...</div>
-      <div v-else-if="runs.length === 0" class="valentina-empty">Запусков пока нет. Выберите утверждённые источники на странице Источники.</div>
+      <div v-else-if="runs.length === 0" class="valentina-empty">Запусков пока нет. <a v-if="!hasApprovedSources" href="#/valentina/sources" class="text-valentina-accent underline">Настроить первый источник</a><span v-else>Нажмите «Запустить исследование» выше.</span></div>
       <div v-else class="valentina-list">
         <div v-for="r in runs" :key="r.run_id" class="valentina-run-card">
           <div class="valentina-card-title">Исследование {{ r.run_id.slice(-8) }}</div>
@@ -115,6 +116,8 @@ const startRun = async () => {
       return
     }
     await load()
+    if (res.run?.status === 'completed') notice.value = 'Поиск завершён. Кандидатов: ' + res.run.candidate_count + '. Откройте найденные заказы для проверки.'
+    else if (res.run?.status === 'failed') error.value = 'Не удалось получить данные источника. Проверьте адрес, доступность ленты и подробности запуска ниже.'
   } catch (e) {
     error.value = runError(e)
     await load(true)
@@ -145,7 +148,7 @@ const formatDate = (d) => d ? new Date(d).toLocaleString('ru-RU') : '—'
 </script>
 
 <style scoped>
-.valentina-page { padding: 24px; max-width: 1000px; margin: 0 auto; }
+.valentina-page { padding: 24px; max-width: 1000px; margin: 0 auto; height: 100%; overflow-y: auto; }
 .valentina-page-header { margin-bottom: 24px; }
 .valentina-page-title { font-size: 24px; font-weight: 600; margin: 0 0 8px 0; color: var(--valentina-text); }
 .valentina-page-subtitle { font-size: 14px; color: var(--valentina-muted); margin: 0; }

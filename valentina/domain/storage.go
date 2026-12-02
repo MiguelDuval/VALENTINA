@@ -1968,7 +1968,7 @@ func (s *Store) UpdateResearchRun(ctx context.Context, id string, status string,
 // validSourceTransitions defines allowed approval status transitions.
 var validSourceTransitions = map[string][]string{
 	"pending_review": {"approved", "blocked"},
-	"approved":       {"paused", "blocked"},
+	"approved":       {"approved", "paused", "blocked"},
 	"paused":         {"approved", "blocked"},
 	"blocked":        {},
 }
@@ -2000,7 +2000,7 @@ func (s *Store) UpdateSource(ctx context.Context, sourceID string, approvalStatu
 
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE sources
-		SET approval_status = ?, approval_reason = ?, terms_reviewed_at = ?, last_reviewed_at = ?, notes = ?
+		SET approval_status = ?, approval_reason = ?, terms_reviewed_at = COALESCE(?, terms_reviewed_at), last_reviewed_at = ?, notes = ?
 		WHERE source_id = ?`,
 		approvalStatus, approvalReason, timePtr(termsReviewedAt), timePtr(lastReviewedAt), notes, sourceID)
 	if err != nil {
