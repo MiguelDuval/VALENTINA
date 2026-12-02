@@ -28,6 +28,7 @@ type Server struct {
 	store             *domain.Store
 	log               *slog.Logger
 	fetchSource       func(context.Context, *domain.Source) (*sourceadapter.FetchResult, error)
+	searchSource      func(context.Context, *domain.Source, scoutScope) (scoutResult, error)
 	researchMu        sync.Mutex
 	backupMu          sync.Mutex
 	activeResearch    map[string]context.CancelFunc
@@ -222,6 +223,7 @@ func (s *Server) Routes() map[string]http.HandlerFunc {
 		"POST /api/v1/valentina/sources/{id}/test":         s.handleTestSource,
 		"GET /api/v1/valentina/query-packs":                s.handleListQueryPacks,
 		"GET /api/v1/valentina/geography":                  s.handleGetGeography,
+		"GET /api/v1/valentina/scout/status":               s.handleScoutStatus,
 	}
 	for pattern, handler := range s.projectRoutes() {
 		routes[pattern] = handler
@@ -404,12 +406,21 @@ func (s *Server) handleListResearchRuns(w http.ResponseWriter, r *http.Request) 
 // It validates that all requested source IDs exist and are approved.
 // If no sources are configured or none are approved, it surfaces a blocked state.
 func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request) {
-	var body domain.ResearchRun
+	var body struct {
+		domain.ResearchRun
+		Services string `json:"services,omitempty"`
+		Region   string `json:"region,omitempty"`
+	}
 	if err := withJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
+	scope, err := normalizeScoutScope(body.Services, body.Region)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid research scope")
+		return
+	}
 	seen := make(map[string]bool, len(body.SourceIDs))
 	for _, id := range body.SourceIDs {
 		if strings.TrimSpace(id) == "" || seen[id] {
@@ -545,7 +556,7 @@ func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request)
 		}
 		return
 	}
-	note, runErr := s.executeManualResearch(runCtx, run, selected)
+	note, runErr := s.executeManualResearch(runCtx, run, selected, scope)
 	s.researchMu.Lock()
 	defer s.researchMu.Unlock()
 	defer delete(s.activeResearch, run.RunID)

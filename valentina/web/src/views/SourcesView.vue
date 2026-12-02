@@ -11,23 +11,37 @@
       <button type="button" class="btn" @click="load()" :disabled="loading || busy">Обновить</button>
       <a v-if="readyCount" href="#/valentina/research" class="btn">Перейти к поиску ({{ readyCount }}) →</a>
     </div>
-    <section v-if="!readyCount && !showForm" class="panel mb-4">
-      <h2 class="heading">Начать с готового источника</h2>
-      <p class="mt-2 text-sm">Официальная открытая лента закупок Испании (PLACSP). Публикует обновления тендеров по всей стране, включая строительство и ремонт.</p>
-      <p class="hint mt-2">Это шаблон для подключения, не утверждённый автоматически источник. Поиск читает одну страницу Atom и сохраняет потенциальные заказы для проверки. География и актуальность требуют проверки.</p>
-      <button type="button" class="btn mt-3" data-test="starter-source" @click="openForm(true)" :disabled="busy">Использовать шаблон закупок Испании</button>
-      <p class="hint mt-3">Можно добавить другую публичную ленту RSS/Atom. Обычные веб-страницы пока не поддерживаются этим механизмом. Ключ NVIDIA для чтения ленты не требуется.</p>
+    <section v-if="!showForm" class="panel mb-4">
+      <h2 class="heading">Каталог источников и поисковых систем</h2>
+      <p class="mt-2 text-sm">Выберите готовое подключение или добавьте собственную публичную RSS/Atom-ленту. Реестр остаётся доступным после подключения.</p>
+      <div class="catalog-grid mt-3">
+        <article class="catalog-item" v-for="entry in catalog" :key="entry.id">
+          <strong>{{ entry.title }}</strong>
+          <p class="hint">{{ entry.description }}</p>
+          <button type="button" class="btn" :data-test="entry.id" :disabled="busy || sources.some(s => s.base_url === entry.profile.base_url)" @click="openForm(entry.id)">{{ sources.some(s => s.base_url === entry.profile.base_url) ? 'Уже в реестре' : entry.button }}</button>
+        </article>
+      </div>
+      <div class="mt-4">
+        <button type="button" class="btn" @click="showBraveKey = !showBraveKey">Настроить ключ Brave Search</button>
+        <p class="hint mt-2">Brave — общий индекс веб-страниц, включая частные и коммерческие площадки. Требует отдельного ключа. Ключ NVIDIA не является поисковым ключом. Условия и доступность площадок проверяются отдельно.</p>
+        <form v-if="showBraveKey" @submit.prevent="saveBraveKey" class="space-y-2 mt-3">
+          <label class="field">API-ключ Brave <input v-model.trim="braveKey" type="password" autocomplete="off" required /></label>
+          <button type="submit" class="btn primary" :disabled="busy || !braveKey">Сохранить в защищённом хранилище</button>
+          <a href="https://brave.com/search/api/" target="_blank" rel="noopener noreferrer" class="btn">Получить ключ / условия</a>
+        </form>
+      </div>
+      <p class="hint mt-3">Разведчик ИИ выбирает запросы для подключённых индексов, а TED ищет по географии и классу строительных работ. Результаты индексов не заменяют проверку оригинала.</p>
     </section>
     <form v-if="showForm" @submit.prevent="createSource" class="panel mb-4 space-y-3" data-test="source-form">
       <h2 class="heading">Новый источник</h2>
       <label class="field">Название <input v-model.trim="form.name" required maxlength="200" data-test="source-name" placeholder="Например, закупки и ремонт" /></label>
       <label class="field">Издатель <input v-model.trim="form.publisher" required maxlength="200" data-test="source-publisher" placeholder="Организация или площадка" /></label>
-      <label class="field">Адрес ленты RSS/Atom (HTTPS) <input v-model.trim="form.base_url" type="url" required data-test="source-url" placeholder="https://example.com/feed.xml" /></label>
-      <label class="field">Формат <select v-model="form.source_type" data-test="source-type"><option value="rss">RSS</option><option value="atom">Atom</option></select></label>
+      <label class="field">Адрес источника (HTTPS) <input v-model.trim="form.base_url" :readonly="isSearch(form.source_type)" type="url" required data-test="source-url" placeholder="https://example.com/feed.xml" /></label>
+      <label class="field">Формат <select v-model="form.source_type" :disabled="isSearch(form.source_type)" data-test="source-type"><option value="rss">RSS</option><option value="atom">Atom</option><option value="ted_search" v-if="isSearch(form.source_type)">TED API</option><option value="gdelt_search" v-if="isSearch(form.source_type)">GDELT News</option><option value="freeserp_search" v-if="isSearch(form.source_type)">FreeSerp Web Search</option><option value="brave_search" v-if="isSearch(form.source_type)">Brave Web Search</option></select></label>
       <label class="field">Условия использования / документация источника <input v-model.trim="form.terms_url" type="url" required data-test="source-terms" placeholder="https://example.com/terms" /></label>
       <a v-if="safeURL(form.terms_url)" :href="safeURL(form.terms_url)" target="_blank" rel="noopener noreferrer" class="text-valentina-accent">Открыть условия в новой вкладке ↗</a>
       <p class="hint">Не вводите пароли и токены в адреса. Доступ ограничивается доменом и путём ленты. Интервал 15 минут, 4 попытки в сутки, таймаут 30 секунд; один запрос одновременно.</p>
-      <label class="flex items-start gap-2"><input v-model="form.reviewed" type="checkbox" data-test="source-reviewed" /> <span>Я проверил условия доступа и разрешаю получать публичные объявления из этой ленты в указанных пределах.</span></label>
+      <label class="flex items-start gap-2"><input v-model="form.reviewed" type="checkbox" data-test="source-reviewed" /> <span>Я проверил условия доступа и разрешаю получать публичные результаты из этого источника в указанных пределах.</span></label>
       <label v-if="form.reviewed" class="field">Основание разрешения <input v-model.trim="form.reason" required maxlength="500" data-test="source-reason" placeholder="Например, разрешённая публичная RSS-лента" /></label>
       <div class="flex flex-wrap gap-2">
         <button type="submit" class="btn primary" data-test="source-save" :disabled="busy">{{ form.reviewed ? 'Добавить и разрешить поиск' : 'Добавить на проверку' }}</button>
@@ -40,7 +54,7 @@
       <article v-for="s in sources" :key="s.source_id" class="panel" data-test="source-card">
         <h2 class="heading">{{ s.name }}</h2>
         <div class="flex flex-wrap gap-2 mt-2">
-          <span class="tag">{{ s.source_type }}</span>
+          <span class="tag">{{ typeLabel(s.retrieval_method || s.source_type) }}</span>
           <span class="tag" :class="s.manual_run_allowed ? 'text-valentina-accent' : 'text-amber-400'">{{ approvalLabel(s.approval_status) }}</span>
           <span class="hint break-all">{{ s.base_url }}</span>
         </div>
@@ -97,9 +111,33 @@ const starter = {
   source_type: 'atom',
   reason: 'Открытые данные PLACSP; разрешение оператора после проверки условий.',
 }
+const catalog = [
+  { id: 'starter-source', title: 'PLACSP — закупки Испании', description: 'Публикации национальной платформы. Объявления требуют проверки актуальности.', button: 'Использовать шаблон закупок Испании', profile: starter },
+  { id: 'regional-source', title: 'PLACSP — региональные закупки', description: 'Региональные и муниципальные объявления.', button: 'Подключить региональные закупки', profile: { ...starter, name:'PLACSP — региональные и муниципальные тендеры', base_url:'https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_1044/PlataformasAgregadasSinMenores.atom' } },
+  { id: 'ted-source', title: 'TED — поиск тендеров ЕС', description: 'Официальный API без ключа. Фильтры открытых строительных объявлений, включая провинцию Валенсия.', button: 'Подключить TED', profile: {name:'TED — европейские строительные тендеры', publisher:'Tenders Electronic Daily (TED)', base_url:'https://api.ted.europa.eu/v3/notices/search', terms_url:'https://ted.europa.eu/en/simap/developers-corner-for-reusers', source_type:'ted_search', reason:'Документированный публичный API TED; разрешение после проверки условий.'} },
+  { id: 'gdelt-source', title: 'GDELT — разведка новостей', description: 'ИИ подбирает запрос к международному индексу новостей и ищет ранние сигналы спроса; не подтверждённые заявки.', button: 'Подключить GDELT', profile:{name:'GDELT — публичные новости и сигналы проектов',publisher:'The GDELT Project (https://www.gdeltproject.org/)',base_url:'https://api.gdeltproject.org/api/v2/doc/doc',terms_url:'https://www.gdeltproject.org/about.html',source_type:'gdelt_search',reason:'Открытые данные GDELT с атрибуцией; разрешение после проверки условий.'} },
+  { id: 'freeserp-source', title: 'FreeSerp — поиск по интернету', description: 'Публичный веб-индекс без ключа. ИИ подбирает запрос; результаты требуют проверки первоисточника.', button: 'Подключить FreeSerp', profile:{name:'FreeSerp — веб-поиск',publisher:'FreeSerp',base_url:'https://freeserp.ai/api.php',terms_url:'https://freeserp.ai/docs.php',source_type:'freeserp_search',reason:'Публичный API для агентов; ограниченные запросы с атрибуцией.'} },
+  { id: 'brave-source', title: 'Brave — поиск по интернету', description: 'ИИ сам выбирает поисковый запрос, включая поиск по площадкам и объявлениям. Требуется отдельный API-ключ.', button:'Подключить Brave', profile:{name:'Brave Search — открытый веб-поиск',publisher:'Brave Search',base_url:'https://api.search.brave.com/res/v1/web/search',terms_url:'https://brave.com/search/api/',source_type:'brave_search',reason:'Разрешённый поисковый API; условия аккаунта проверены оператором.'} },
+]
+const typeLabel = type => ({ted_search:'TED API',gdelt_search:'GDELT News',brave_search:'Brave Web Search',freeserp_search:'FreeSerp Web Search',rss:'RSS',atom:'Atom'}[type] || type)
+const isSearch = type => ['ted_search','gdelt_search','brave_search','freeserp_search'].includes(type)
+const showBraveKey = ref(false)
+const braveKey = ref('')
+const saveBraveKey = async () => {
+  if (busy.value || !braveKey.value) return
+  busy.value = true; error.value = null
+  try {
+    await apiFetch('/api/v1/secrets/brave',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({value:braveKey.value})})
+    braveKey.value='';showBraveKey.value=false
+    await load()
+    notice.value='Ключ Brave сохранён. Зарегистрируйте и разрешите источник Brave Search.'
+  } catch {error.value='Не удалось сохранить ключ Brave. Проверьте конфигурацию.'}
+  finally {braveKey.value='';busy.value=false}
+}
 const form = ref(emptyForm())
 const openForm = (preset = false) => {
-  form.value = { ...emptyForm(), ...(preset ? starter : {}) }
+  const profile = catalog.find(entry=>entry.id===preset)?.profile || (preset===true?starter:{})
+  form.value = { ...emptyForm(), ...profile }
   error.value = null
   notice.value = null
   showForm.value = true
@@ -147,8 +185,8 @@ const createSource = async () => {
   try {
     const result = await post(root, {
       name: f.name, publisher: f.publisher, base_url: f.base_url, terms_url: f.terms_url,
-      source_type: f.source_type, retrieval_method: f.source_type, approval_status: 'pending_review',
-      rate_limits: { minimum_interval_seconds: 900, max_parallel_requests: 1, daily_request_limit: 4, timeout_seconds: 30, max_response_bytes: 16777216 },
+      source_type: isSearch(f.source_type) ? 'official_api' : f.source_type, retrieval_method: f.source_type, approval_status: 'pending_review',
+      rate_limits: { minimum_interval_seconds: 900, max_parallel_requests: 1, daily_request_limit: 4, timeout_seconds: 30, max_response_bytes: isSearch(f.source_type) ? 8388608 : 16777216 },
     })
     if (!result?.source_id) throw new Error('Missing source ID')
     created = true
@@ -225,6 +263,11 @@ onMounted(load)
 .btn { display: inline-flex; align-items: center; padding: 8px 12px; border: 1px solid var(--valentina-border); border-radius: 7px; color: var(--valentina-text); background: var(--valentina-bg); font-size: 13px; }
 .btn:hover:not(:disabled) { border-color: var(--valentina-accent); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
-.primary { background: var(--valentina-accent); color: #071511; font-weight: 600; }
+.primary { background: #10b981; color: #061712; border-color:#10b981; font-size:14px; font-weight:700; padding:10px 16px; }
+.catalog-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;}
+.catalog-item {display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border:1px solid var(--valentina-border);border-radius:8px;}
+.catalog-item button {margin-top:auto;}
+.catalog-item strong {color:var(--valentina-text);}
+
 .tag { border-radius: 5px; border: 1px solid var(--valentina-border); padding: 2px 6px; font-size: 11px; }
 </style>

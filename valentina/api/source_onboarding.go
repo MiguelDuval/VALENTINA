@@ -22,6 +22,9 @@ func prepareSourceRegistration(src *domain.Source) error {
 	src.ApprovalStatus = "pending_review"
 	src.ApprovalReason, src.TermsReviewedAt, src.RobotsReviewedAt, src.LastReviewedAt = nil, nil, nil, nil
 	method := strings.ToLower(strings.TrimSpace(src.RetrievalMethod))
+	if endpoint := searchEndpoint(method); endpoint != "" {
+		return prepareSearchSource(src, method, endpoint)
+	}
 	if method != "rss" && method != "atom" {
 		if src.SourceType == "" || method == "" || src.BaseURL == "" {
 			return errors.New("source type, retrieval method and URL required")

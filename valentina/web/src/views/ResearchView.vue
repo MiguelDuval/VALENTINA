@@ -2,18 +2,32 @@
   <div class="valentina-page">
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Поиск заказов</h1>
-      <p class="valentina-page-subtitle">История исследований, прогресс запусков, источники сбоев и результаты проверки</p>
+      <p class="valentina-page-subtitle">Поисковый разведчик: ИИ планирует запросы, подключённые источники возвращают наблюдения, CRM хранит результаты.</p>
     </div>
 
+    <section class="scout-settings">
+      <div class="scout-heading"><strong>Задание разведчику</strong><a href="#/valentina/sources" class="scout-link">Настроить источники →</a></div>
+      <label>Что искать <input v-model="services" maxlength="200" placeholder="Ремонт, отделка и небольшое строительство" /></label>
+      <label>География <select v-model="region"><option value="valencia">Провинция Валенсия</option><option value="comunitat">Валенсийское сообщество</option><option value="spain">Испания</option></select></label>
+      <p class="valentina-toolbar-count">Параметры передаются поисковому ИИ и индексам. Не вводите личные данные клиентов. TED применяет географию и класс работ; обычные RSS/Atom-ленты не фильтруются этим заданием автоматически.</p>
+      <div v-if="scoutStatus.model" class="valentina-toolbar-count">Модель: {{ scoutStatus.model }}. Brave Search: {{ scoutStatus.brave_configured ? 'ключ настроен' : 'ключ не настроен' }}.</div>
+      <div v-if="sources.length" class="scout-sources">
+        <label v-for="source in sources" :key="source.source_id" class="scout-source">
+          <input type="checkbox" v-model="selected" :value="source.source_id" :disabled="running || !source.manual_run_allowed" />
+          <span>{{ source.name }} <small v-if="!source.manual_run_allowed">{{ source.manual_run_reason || 'Не разрешён' }}</small></span>
+        </label>
+      </div>
+      <p class="valentina-toolbar-count">Для поиска по веб-индексу подключите Brave; GDELT ищет в новостях, TED — в тендерах. Можно запускать отдельно, не ожидая недоступный источник.</p>
+    </section>
     <div class="valentina-toolbar">
       <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources">{{ running ? 'Исследование выполняется…' : 'Запустить исследование' }}</button>
       <button type="button" class="valentina-btn" @click="refresh" :disabled="loading">Обновить</button>
       <span v-if="!hasApprovedSources" class="valentina-toolbar-count" style="color: var(--valentina-red)">Нет разрешённых источников — <a href="#/valentina/sources" class="text-valentina-accent underline">Добавить источник поиска →</a></span>
-      <span v-else class="valentina-toolbar-count">Ручной запуск утверждённых RSS/Atom. Результаты требуют ручной проверки.</span>
+      <span v-else class="valentina-toolbar-count">Ручной запуск утверждённых источников. Результаты требуют ручной проверки.</span>
     </div>
-    <p v-if="hasApprovedSources" class="valentina-toolbar-count">Готовы к запуску: {{ sources.filter(s => s.manual_run_allowed).map(s => s.name).join(', ') }}. Чтение RSS/Atom не использует API модели ИИ.</p>
+    <p v-if="hasApprovedSources" class="valentina-toolbar-count">Выбрано источников: {{ selected.length }}. ИИ планирует запросы к поисковым индексам; ленты и TED работают независимо.</p>
     <p v-for="s in sources.filter(s => !s.manual_run_allowed)" :key="s.source_id" class="valentina-toolbar-count">{{ s.name }}: {{ s.manual_run_reason || 'Запуск не разрешён сервером' }}</p>
-    <p class="valentina-toolbar-count">Наблюдение в ленте — не подтверждённый заказ. Оригинальный URL, время наблюдения и выдержки доступны в карточке кандидата: <a href="#/valentina/opportunities">Открыть кандидатов</a>.</p>
+    <p class="valentina-toolbar-count">Наблюдение в ленте или индексе — не подтверждённый заказ. Оригинальный URL, время наблюдения и выдержки доступны в карточке кандидата: <a href="#/valentina/opportunities">Открыть кандидатов</a>.</p>
 
     <p v-if="notice" role="status">{{ notice }}</p>
     <div v-if="error" role="alert" class="valentina-error">{{ error }}</div>
@@ -41,7 +55,7 @@
           <div v-else-if="r.status === 'completed' || r.status === 'failed'" class="valentina-run-actions">
             <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources">Новый запуск</button>
           </div>
-          <div v-if="r.notes" class="valentina-card-notes">{{ r.notes }}</div>
+          <div v-if="r.notes" class="valentina-card-notes">{{ r.notes }}</div><a v-if="r.status === 'completed' && r.candidate_count" href="#/valentina/opportunities" class="scout-link">Открыть найденные заказы →</a>
         </div>
       </div>
     </div>
@@ -58,7 +72,12 @@ const runs = ref([])
 const sources = ref([])
 const running = ref(false)
 const notice = ref(null)
-const hasApprovedSources = computed(() => sources.value.some(s => s.manual_run_allowed === true))
+const selected = ref([])
+const services = ref('reformas, rehabilitación, albañilería, pintura, instalaciones y pequeñas obras')
+const region = ref('valencia')
+const scoutStatus = ref({})
+let initializedSources = false
+const hasApprovedSources = computed(() => sources.value.some(s => s.manual_run_allowed === true && selected.value.includes(s.source_id)))
 
 const load = async (preserveError = false) => {
   loading.value = true
@@ -77,6 +96,9 @@ const loadSources = async () => {
   try {
     const res = await apiFetch('/api/v1/valentina/sources')
     sources.value = res.sources || []
+    const eligible = sources.value.filter(s=>s.manual_run_allowed===true).map(s=>s.source_id)
+    selected.value = initializedSources ? selected.value.filter(id=>eligible.includes(id)) : eligible
+    initializedSources = true
   } catch (e) {
     sources.value = []
     error.value = 'Не удалось загрузить разрешения источников'
@@ -86,6 +108,7 @@ const loadSources = async () => {
 onMounted(async () => {
   await load()
   await loadSources()
+  try { scoutStatus.value = await apiFetch('/api/v1/valentina/scout/status') } catch { /* optional status must not prevent existing feed use */ }
 })
 
 const refresh = async () => { await load(); await loadSources() }
@@ -104,12 +127,12 @@ const startRun = async () => {
   notice.value = null
   try {
     const approvedSourceIds = sources.value
-      .filter(s => s.manual_run_allowed === true)
+      .filter(s => s.manual_run_allowed === true && selected.value.includes(s.source_id))
       .map(s => s.source_id)
     const res = await apiFetch('/api/v1/valentina/research-runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source_ids: approvedSourceIds, notes: 'Manual research run' })
+      body: JSON.stringify({ source_ids: approvedSourceIds, services: services.value, region: region.value, notes: 'Manual research run' })
     })
     if (res.error && res.status === 'blocked') {
       error.value = 'Исследование заблокировано: проверьте разрешения источников'
@@ -150,6 +173,14 @@ const formatDate = (d) => d ? new Date(d).toLocaleString('ru-RU') : '—'
 <style scoped>
 .valentina-page { padding: 24px; max-width: 1000px; margin: 0 auto; height: 100%; overflow-y: auto; }
 .valentina-page-header { margin-bottom: 24px; }
+.scout-settings {display:flex;flex-direction:column;gap:10px;padding:16px;margin-bottom:16px;border:1px solid var(--valentina-border);border-radius:10px;background:var(--valentina-surface);}
+.scout-heading {display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.scout-settings > label {display:flex;flex-direction:column;gap:4px;font-size:13px;}
+.scout-settings > label input,.scout-settings select {padding:8px;border:1px solid var(--valentina-border);border-radius:6px;background:var(--valentina-bg);color:var(--valentina-text);}
+.scout-source {display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;}
+.scout-source small {display:block;color:var(--valentina-muted);}
+.scout-link {color:#10b981;font-weight:600;text-decoration:underline;}
+
 .valentina-page-title { font-size: 24px; font-weight: 600; margin: 0 0 8px 0; color: var(--valentina-text); }
 .valentina-page-subtitle { font-size: 14px; color: var(--valentina-muted); margin: 0; }
 .valentina-research-content { display: flex; flex-direction: column; gap: 16px; }

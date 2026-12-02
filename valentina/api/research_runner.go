@@ -43,8 +43,11 @@ func sourceRunReason(src *domain.Source) string {
 		return "Не задана разрешённая область источника"
 	}
 	method := strings.ToLower(strings.TrimSpace(src.RetrievalMethod))
+	if endpoint := searchEndpoint(method); endpoint != "" {
+		return searchSourceReason(src, endpoint)
+	}
 	if method != "rss" && method != "atom" {
-		return "Ручной запуск поддерживает только RSS/Atom"
+		return "Для этого источника ещё нет поддерживаемого адаптера"
 	}
 	u, err := url.Parse(src.BaseURL)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
@@ -63,12 +66,33 @@ func fetchApprovedFeed(ctx context.Context, src *domain.Source) (*sourceadapter.
 	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
 		return nil, errors.New("source requires an HTTPS feed URL")
 	}
+	client, err := approvedSourceClient(src)
+	if err != nil {
+		return nil, err
+	}
+	timeout := time.Duration(src.RateLimits.TimeoutSeconds) * time.Second
+	adapter := sourceadapter.NewRSSAdapter(src.Name, client, timeout)
+	result, err := adapter.Fetch(ctx, src.SourceID, src.BaseURL)
+	if err != nil {
+		return nil, errors.New("approved source feed fetch failed")
+	}
+	return result, nil
+}
+
+func approvedSourceClient(src *domain.Source) (*sourcepolicy.ValidatedClient, error) {
+	if !sourceRunnable(src) {
+		return nil, errors.New("source policy rejected")
+	}
+	kind := sourcepolicy.SourceType(src.RetrievalMethod)
+	if searchEndpoint(src.RetrievalMethod) != "" {
+		kind = sourcepolicy.SourceTypeOfficialAPI
+	}
 	profile := &sourcepolicy.SourceProfile{
 		SourceID:               src.SourceID,
 		Name:                   src.Name,
 		Publisher:              src.Publisher,
 		BaseURL:                src.BaseURL,
-		SourceType:             sourcepolicy.SourceType(src.RetrievalMethod),
+		SourceType:             kind,
 		ApprovalStatus:         sourcepolicy.ApprovalApproved,
 		ApprovalReason:         *src.ApprovalReason,
 		TermsReviewedAt:        src.TermsReviewedAt,
@@ -89,27 +113,39 @@ func fetchApprovedFeed(ctx context.Context, src *domain.Source) (*sourceadapter.
 	if decision := gateway.Evaluate(src.SourceID, src.BaseURL); !decision.Allowed {
 		return nil, errors.New("source URL rejected by policy gateway")
 	}
-	client, err := sourcepolicy.NewValidatedHTTPClient(gateway, src.SourceID, profile)
-	if err != nil {
-		return nil, errors.New("source HTTP policy initialization failed")
-	}
-	timeout := time.Duration(profile.TimeoutSeconds) * time.Second
-	adapter := sourceadapter.NewRSSAdapter(src.Name, client, timeout)
-	result, err := adapter.Fetch(ctx, src.SourceID, src.BaseURL)
-	if err != nil {
-		return nil, errors.New("approved source feed fetch failed")
-	}
-	return result, nil
+	return sourcepolicy.NewValidatedHTTPClient(gateway, src.SourceID, profile)
 }
 
 // executeManualResearch stores only source-backed, unverified candidates.
 // A feed entry is not proof that the linked article was retrieved or checked.
-func (s *Server) executeManualResearch(ctx context.Context, run *domain.ResearchRun, sources []*domain.Source) (string, error) {
+func (s *Server) executeManualResearch(ctx context.Context, run *domain.ResearchRun, sources []*domain.Source, scope scoutScope) (string, error) {
 	candidateCount, duplicateCount, successCount := 0, 0, 0
 	failures := make([]string, 0)
+	searchNotes := make([]string, 0)
 	for _, src := range sources {
 		if ctx.Err() != nil {
 			break
+		}
+		if searchEndpoint(src.RetrievalMethod) != "" {
+			search := s.searchSource
+			if search == nil {
+				search = searchApprovedProvider
+			}
+			result, err := search(ctx, src, scope)
+			if err != nil {
+				failures = append(failures, src.Name+": "+scoutSafeError(err))
+				continue
+			}
+			n, d, saveErr := s.persistScoutHits(ctx, src, result)
+			candidateCount += n
+			duplicateCount += d
+			if saveErr != nil {
+				failures = append(failures, src.Name+": storage failed")
+				continue
+			}
+			successCount++
+			searchNotes = append(searchNotes, src.Name+": "+result.Query+" ("+result.Model+")")
+			continue
 		}
 		fetch := s.fetchSource
 		if fetch == nil {
@@ -198,7 +234,21 @@ func (s *Server) executeManualResearch(ctx context.Context, run *domain.Research
 	run.VerifiedCount = 0 // a feed observation is not a verified public demand request
 	run.AcceptedCount = 0 // human approval is always separate
 	run.RejectedCount = 0
-	note := fmt.Sprintf("RSS/Atom manual pass: %d candidate items, %d previously observed; %d/%d feeds fetched", candidateCount, duplicateCount, successCount, len(sources))
+	note := fmt.Sprintf("Research: %d candidate items, %d previously observed; %d/%d sources fetched", candidateCount, duplicateCount, successCount, len(sources))
+	if len(searchNotes) > 0 {
+		note += "; search plan: " + strings.Join(searchNotes, " | ")
+	}
+	if len(searchNotes) == 0 {
+		hasSearch := false
+		for _, src := range sources {
+			if searchEndpoint(src.RetrievalMethod) != "" {
+				hasSearch = true
+			}
+		}
+		if !hasSearch {
+			note = fmt.Sprintf("RSS/Atom manual pass: %d candidate items, %d previously observed; %d/%d feeds fetched", candidateCount, duplicateCount, successCount, len(sources))
+		}
+	}
 	if len(failures) > 0 {
 		note += "; issues: " + strings.Join(failures, "; ")
 	}

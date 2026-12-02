@@ -34,7 +34,10 @@
         <div class="valentina-card-meta">
           <span class="valentina-badge">{{ demandLabel(o.demand_evidence_type) }}</span>
           <span class="valentina-badge valentina-badge-muted">{{ statusLabel(o.status) }}</span>
-          <span class="valentina-cell-location">{{ o.geography?.municipality || 'Местоположение не указано' }}</span>
+          <span v-if="o.opportunity_type === 'unverified_search_hit'" class="valentina-badge">Веб-поиск · не проверено</span>
+          <span v-if="o.opportunity_type === 'unverified_news_signal'" class="valentina-badge">Новостной сигнал · не заказ</span>
+          <span v-if="o.opportunity_type === 'unverified_ted_notice'" class="valentina-badge">TED · проверить условия</span>
+          <span class="valentina-cell-location">{{ o.geography?.municipality || o.geography?.province || o.geography?.autonomous_community || 'Местоположение не указано' }}</span>
           <span class="valentina-cell-location">{{ (o.source_evidence_ids || []).length }} доказательств</span>
         </div>
         <div class="valentina-card-summary">{{ o.summary || 'Описание не сохранено.' }}</div>

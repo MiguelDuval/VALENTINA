@@ -71,7 +71,7 @@ describe('first source onboarding', () => {
     const w = mount(ResearchView)
     await flushPromises()
     expect(w.get('button').attributes('disabled')).toBeDefined()
-    expect(w.get('a[href="#/valentina/sources"]').text()).toContain('Добавить источник поиска')
+    expect(w.findAll('a[href="#/valentina/sources"]').map(link => link.text()).join(" ")).toContain('Добавить источник поиска')
     w.unmount()
   })
 })

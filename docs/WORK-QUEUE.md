@@ -27,6 +27,8 @@ This queue is the product-level source of task priority. Status changes require 
 
 - VAL-P3-005 First-source onboarding — corrective implementation 2026-12-02: registry form, pending registration, explicit review and approval, official Atom template, direct search link, synthetic first-candidate and runtime/browser regression tests. Frontend 2028/2028 and targeted Go onboarding tests PASS (including first candidate persisted from synthetic RSS). Full build and runtime/browser verification pending. Live source and inference acceptance remain separate.
 
+- VAL-P3-006 Scout multi-provider discovery — implementation underway 2026-12-02: fixed official search endpoints, AI query planning for GDELT/Brave, TED active local works search, scoped admission and evidence persistence, editable scope and source selection. Runtime and CI verification pending; arbitrary web verification and recurring autonomous operation not accepted.
+
 ## P4 — AI enrichment and controlled automation
 - VAL-P4-001 NVIDIA NIM compatibility — BLOCKED until a local key is configured and live test approved.
 - VAL-P4-002 Scoped MCP tools — BLOCKED until source gateway is enforced.
