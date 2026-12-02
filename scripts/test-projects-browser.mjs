@@ -50,6 +50,19 @@ try {
   const pageErrors=[]
   page.on('pageerror',error=>pageErrors.push(error.message))
   await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():route.abort())
+  await page.goto(base+'/#/')
+  await page.getByRole('heading',{name:'Рабочий центр',exact:true}).waitFor()
+  const nav = page.locator('[data-testid="icon-rail"] button[data-testid^="rail-"]')
+  assert.deepEqual(await nav.evaluateAll(items=>items.map(x=>x.getAttribute('aria-label'))), [
+    'Главная','Поиск заказов','Найденные заказы','Входящие заявки','Проекты и сметы','Компании','Источники поиска','ИИ и автоматизация','Настройки'
+  ])
+  await page.getByRole('button',{name:'ИИ и автоматизация',exact:true}).click()
+  for (const route of ['/chat','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox']) {
+    assert.equal(await page.locator('a[href="#'+route+'"]').count(),1,'AI destination '+route)
+  }
+  await page.getByRole('button',{name:'Настройки',exact:true}).click()
+  await page.getByRole('link',{name:/Резервная копия и лицензии/}).waitFor()
+  console.log('VALENTINA_TASK_FIRST_BROWSER=PASS (nine business-first destinations, AI and settings hubs)')
   await page.goto(base+'/#/valentina/leads?lead='+lead.lead_id)
   await page.getByRole('link',{name:'Создать проект из заявки'}).click()
   await page.locator('[data-test="project-title"]').fill('Synthetic browser project')
@@ -93,7 +106,8 @@ try {
   assert.equal((original.lead||original).status,'qualified')
   await page.getByRole('link',{name:lead.lead_id,exact:true}).click()
   await page.getByRole('link',{name:'Открыть проект',exact:true}).waitFor()
-  await page.getByRole('button',{name:'О программе',exact:true}).click()
+  await page.getByRole('button',{name:'Настройки',exact:true}).click()
+  await page.getByRole('link',{name:/Резервная копия и лицензии/}).click()
   await page.getByRole('heading',{name:'Лицензии',exact:true}).waitFor()
   await page.locator('pre').filter({hasText:'Business Source License'}).waitFor()
   await page.locator('[data-test="third-party-inventory"]').click()

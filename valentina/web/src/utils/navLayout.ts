@@ -33,7 +33,7 @@ export type AppSection =
 /** First path segment, with aliases folded onto the icon-rail section. */
 export function sectionFromPath(path: string): AppSection {
   const raw = (path.split('?')[0] || '').trim()
-  const seg = (raw.replace(/^#/, '').split('/').filter(Boolean)[0] || 'chat').toLowerCase()
+  const seg = (raw.replace(/^#/, '').split('/').filter(Boolean)[0] || 'overview').toLowerCase()
   if (seg === 'routines' || seg === 'workflows') return 'automation'
   if (seg === 'space') return 'chat'
   if (seg === 'valentina') {
@@ -64,6 +64,7 @@ export function showContextPanel(path: string): boolean {
 /** Top-level app surfaces that must not show the company/channel/DM rail. */
 export const TOP_LEVEL_SECTIONS: readonly string[] = [
   'overview',
+  'ai',
   'stats',        // analytics
   'logs',
   'settings',
@@ -84,61 +85,48 @@ export const TOP_LEVEL_SECTIONS: readonly string[] = [
   'crm-research',
 ]
 
-export type NavGroupId = 'chat' | 'admin' | 'logs' | 'crm'
+export type NavGroupId = 'business' | 'intelligence' | 'support'
+export interface RailNavItem { section: string; label: string; path: string; icon: string }
+export interface RailNavGroup { id: NavGroupId; items: readonly RailNavItem[] }
 
-export interface RailNavItem {
-  section: string
-  label: string
-  path: string
-  icon: string
-}
-
-export interface RailNavGroup {
-  id: NavGroupId
-  items: readonly RailNavItem[]
-}
-
-/** Slack-class icon-rail groups: chat, then admin, then logs, then crm. Settings is admin. */
 export const NAV_GROUPS: readonly RailNavGroup[] = [
-  {
-    id: 'chat',
-    items: [
-      { section: 'overview',    label: 'Обзор',        path: '/overview',       icon: 'overview' },
-      { section: 'chat',        label: 'Ассистент',    path: '/chat',           icon: 'chat' },
-    ],
-  },
-  {
-    id: 'admin',
-    items: [
-      { section: 'agents',      label: 'Агенты',       path: '/agents',         icon: 'agents' },
-      { section: 'memory',      label: 'Память',       path: '/memory',         icon: 'memory' },
-      { section: 'models',      label: 'Модели',       path: '/models',         icon: 'models' },
-      { section: 'automation',  label: 'Процессы',     path: '/workflows',      icon: 'automation' },
-      { section: 'connections', label: 'Подключения',  path: '/connections',    icon: 'connections' },
-      { section: 'skills',      label: 'Навыки',       path: '/skills/browse',  icon: 'skills' },
-      { section: 'settings',    label: 'Настройки',    path: '/settings',       icon: 'settings' },
-      { section: 'about',       label: 'О программе', path: '/about',          icon: 'settings' },
-    ],
-  },
-  {
-    id: 'logs',
-    items: [
-      { section: 'stats',       label: 'Статистика',   path: '/stats',          icon: 'stats' },
-      { section: 'logs',        label: 'Журнал',       path: '/logs',           icon: 'logs' },
-      { section: 'inbox',       label: 'Уведомления',  path: '/inbox',          icon: 'inbox' },
-    ],
-  },
-  {
-    id: 'crm',
-    items: [
-      { section: 'crm-opportunities', label: 'Возможности', path: '/valentina/opportunities', icon: 'crm' },
-      { section: 'crm-leads',         label: 'Заявки',      path: '/valentina/leads',         icon: 'crm' },
-      { section: 'crm-projects',      label: 'Проекты',     path: '/valentina/projects',      icon: 'crm' },
-      { section: 'crm-companies',     label: 'Компании',    path: '/valentina/companies',   icon: 'crm' },
-      { section: 'crm-sources',       label: 'Источники',   path: '/valentina/sources',     icon: 'crm' },
-      { section: 'crm-research',      label: 'Исследования',path: '/valentina/research',    icon: 'crm' },
-    ],
-  },
+  { id: 'business', items: [
+    { section: 'overview', label: 'Главная', path: '/overview', icon: 'overview' },
+    { section: 'crm-research', label: 'Поиск заказов', path: '/valentina/research', icon: 'search' },
+    { section: 'crm-opportunities', label: 'Найденные заказы', path: '/valentina/opportunities', icon: 'crm' },
+    { section: 'crm-leads', label: 'Входящие заявки', path: '/valentina/leads', icon: 'inbox' },
+    { section: 'crm-projects', label: 'Проекты и сметы', path: '/valentina/projects', icon: 'crm' },
+    { section: 'crm-companies', label: 'Компании', path: '/valentina/companies', icon: 'crm' },
+    { section: 'crm-sources', label: 'Источники поиска', path: '/valentina/sources', icon: 'connections' },
+  ] },
+  { id: 'intelligence', items: [
+    { section: 'ai', label: 'ИИ и автоматизация', path: '/ai', icon: 'models' },
+  ] },
+  { id: 'support', items: [
+    { section: 'settings', label: 'Настройки', path: '/settings', icon: 'settings' },
+  ] },
 ]
+export const NAV_ITEMS = NAV_GROUPS.flatMap(g => [...g.items])
 
-export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => [...g.items])
+export const AI_DESTINATIONS = [
+  { path: '/chat', title: 'Ассистент', description: 'Диалог с агентами и история работы.' },
+  { path: '/agents', title: 'Агенты', description: 'Роли, задания, модели и разрешения.' },
+  { path: '/models', title: 'Модели ИИ', description: 'NVIDIA NIM, локальные и другие поддерживаемые модели.' },
+  { path: '/workflows', title: 'Автоматизация', description: 'Процессы, ручные запуски и история выполнения.' },
+  { path: '/connections', title: 'Интеграции', description: 'Подключения к внешним сервисам.' },
+  { path: '/skills/installed', title: 'Навыки', description: 'Установленные навыки и создание своих.' },
+  { path: '/memory', title: 'Память', description: 'Управление знаниями агентов.' },
+  { path: '/inbox', title: 'Уведомления агентов', description: 'Результаты задач и события, требующие внимания.' },
+] as const
+export const SUPPORT_DESTINATIONS = [
+  { path: '/settings/local', title: 'Параметры приложения', description: 'Локальные параметры, инструменты, MCP и уведомления.' },
+  { path: '/about', title: 'Резервная копия и лицензии', description: 'Защищённое копирование CRM, информация о программе.' },
+  { path: '/logs', title: 'Журнал ошибок', description: 'Диагностика работы приложения и агентов.' },
+  { path: '/stats', title: 'Статистика ИИ', description: 'Использование моделей и системные показатели.' },
+] as const
+export function railSectionFromPath(path: string): string {
+  const section = sectionFromPath(path)
+  if (['chat','agents','models','automation','connections','skills','memory','inbox'].includes(section)) return 'ai'
+  if (['logs','stats','about','cloud'].includes(section)) return 'settings'
+  return section
+}

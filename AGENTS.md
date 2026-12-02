@@ -84,6 +84,13 @@ The first task action in every new Cline chat is this identity guard. A task pro
 - Use a pull request to propose changes to `main`. Do not claim a PR was merged, CI passed, a key exists, or a test hit NVIDIA NIM unless the corresponding state was actually verified.
 - Do not weaken or remove CI, security checks, or repository rules to make a failing change appear successful.
 
+## Mandatory task-first product interface (owner authorized 2026-12-02)
+
+- Follow [docs/TASK-FIRST-UI.md](docs/TASK-FIRST-UI.md). The Full Windows build must expose the nine business-first destinations, not the generic upstream developer console.
+- Preserve AI providers, local and hosted compute, agents, workflows, document and web capabilities, CRM and useful business integrations. Do not restore developer, cloud account, unrestricted tool grant or team-creation navigation without explicit owner approval.
+- Keep existing data, histories, integrations and revocation controls. Removing UI is not evidence that a backend capability is disabled; never claim runtime isolation or least privilege from UI filtering alone.
+- Verify navigation contract and actual Full build before declaring simplification complete. Old installer binaries are not evidence of updated behavior.
+
 ## Documentation and handoff
 
 - Keep this file and the security policy aligned with the actual implementation. Update the documentation whenever credential flows, CI secret usage, or data-storage design changes.

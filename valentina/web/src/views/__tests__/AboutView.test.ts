@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import AboutView from '../AboutView.vue'
-import { NAV_ITEMS, sectionFromPath, showChatSidebar } from '../../utils/navLayout'
+import { SUPPORT_DESTINATIONS, sectionFromPath, showChatSidebar } from '../../utils/navLayout'
 const { api, token } = vi.hoisted(() => ({ api: vi.fn(), token: vi.fn() }))
 vi.mock('../../composables/useApi', () => ({ apiFetch: api, ensureToken: token }))
 beforeEach(() => { vi.restoreAllMocks(); api.mockReset().mockResolvedValue({ license: '<complete license>', upstream_commit: 'pinned' }); token.mockReset().mockResolvedValue('synthetic-token') })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 describe('About and CRM backup', () => {
  it('is reachable and renders license as text with honest limitations', async () => {
-  expect(NAV_ITEMS.find(i => i.path === '/about')?.label).toBe('О программе')
+  expect(SUPPORT_DESTINATIONS.find(i => i.path === '/about')?.title).toBe('Резервная копия и лицензии')
   expect(sectionFromPath('/about')).toBe('about'); expect(showChatSidebar('/about')).toBe(false)
   const w=mount(AboutView); await flushPromises()
   expect(w.get('pre').text()).toBe('<complete license>')

@@ -35,6 +35,8 @@ $Patch2 = Join-Path $Repo "patches\upstream-ui\002-valentina-crm-integration.pat
 $Patch3 = Join-Path $Repo "patches\upstream-ui\003-stable-number-formatting.patch"
 $Patch4 = Join-Path $Repo "patches\upstream-ui\004-valentina-route-registration.patch"
 $Patch5 = Join-Path $Repo "patches\upstream-ui\005-valentina-browser-launch.patch"
+$Patch7 = Join-Path $Repo "patches\upstream-ui\007-valentina-task-first-ui.patch"
+$Patch8 = Join-Path $Repo "patches\upstream-ui\008-valentina-business-tools.patch"
 $ExpectedUpstreamSha = "f01c1d84c08b1de972d8cc268da25602598adff8"
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $Repo "dist" }
 elseif (-not [IO.Path]::IsPathRooted($OutputDirectory)) { $OutputDirectory = Join-Path $Repo $OutputDirectory }
@@ -62,7 +64,7 @@ if ($Profile -eq "Full") {
     if (-not (Test-Path $Patch2)) { Throw-BuildError "Build step failed" }
     if (-not (Test-Path $Patch3)) { Throw-BuildError "Build step failed" }
     if (-not (Test-Path $Patch4)) { Throw-BuildError "Build step failed" }
-    $patches = @($Patch1, $Patch2, $Patch3, $Patch4, $Patch5)
+    $patches = @($Patch1, $Patch2, $Patch3, $Patch4, $Patch5, $Patch7, $Patch8)
 }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("valentina-build-" + [guid]::NewGuid().ToString("N"))
 $copy = Join-Path $tmp "source"

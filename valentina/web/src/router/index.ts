@@ -9,7 +9,7 @@ import LogsView from '../views/LogsView.vue'
 import StatsView from '../views/StatsView.vue'
 import InboxView from '../views/InboxView.vue'
 import WorkflowsView from '../views/WorkflowsView.vue'
-import CloudView from '../views/CloudView.vue'
+import WorkspaceHubView from '../views/WorkspaceHubView.vue'
 import SkillsView from '../views/SkillsView.vue'
 import MemoryView from '../views/MemoryView.vue'
 import OpportunitiesView from '../views/OpportunitiesView.vue'
@@ -32,7 +32,9 @@ export default createRouter({
     { path: '/agents/:agentName?', component: AgentsView, props: true },
     { path: '/models/:provider?', component: ModelsView, props: true },
     { path: '/connections', component: ConnectionsView },
-    { path: '/settings', component: SettingsView },
+    { path: '/ai', component: WorkspaceHubView, props: { kind: 'ai' } },
+    { path: '/settings', component: WorkspaceHubView, props: { kind: 'settings' } },
+    { path: '/settings/local', component: SettingsView },
     { path: '/logs', component: LogsView },
     { path: '/stats', component: StatsView },
     { path: '/inbox', component: InboxView },
@@ -40,7 +42,8 @@ export default createRouter({
     { path: '/routines', redirect: '/workflows' },
     { path: '/workflows/:id?', component: WorkflowsView, props: true },
     { path: '/workflows/:id/runs/:runId', component: WorkflowsView, props: true },
-    { path: '/cloud', component: CloudView },
+    { path: '/cloud/:pathMatch(.*)*', redirect: '/settings' },
+    { path: '/skills/browse', redirect: '/skills/installed' },
     { path: '/skills/:tab?', component: SkillsView, props: true },
     { path: '/valentina/opportunities/:id', component: OpportunityDetailView },
     { path: '/valentina/opportunities', component: OpportunitiesView },

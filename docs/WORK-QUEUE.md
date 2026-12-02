@@ -8,8 +8,8 @@ This queue is the product-level source of task priority. Status changes require 
 - VAL-P0-003 Verify local workspace, Git authentication and project rules — READY_FOR_REVIEW.
 
 ## P1 — product simplification
-- VAL-P1-001 Task-first navigation — BLOCKED pending separate approval.
-- VAL-P1-002 Hide unrelated developer/team/cloud surfaces — BLOCKED.
+- VAL-P1-001 Task-first navigation — LOCAL QA PASS 2026-12-02; nine business-first destinations, real CRM overview and AI/settings hubs verified in compiled Windows runtime. CI and owner acceptance pending.
+- VAL-P1-002 Hide unrelated developer/team/cloud surfaces — LOCAL QA PASS 2026-12-02 for the task-first UI contract; removed new developer/cloud/team creation surfaces and restricted new grant/catalog UI. Historic data and existing permissions remain. Runtime authorization and owner acceptance remain separate.
 - VAL-P1-003 Enforce local-only single-operator behavior — BLOCKED.
 - VAL-P1-004 Least-privilege agent permissions — BLOCKED.
 

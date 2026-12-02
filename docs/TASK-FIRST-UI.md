@@ -1,0 +1,11 @@
+# VALENTINA product navigation contract (owner authorized 2026-12-02)
+
+The primary interface is a renovation-business workspace, not a coding IDE. The default route is Overview. The main rail contains only: Overview, Search orders, Found opportunities, Inbound leads, Projects and estimates, Companies, Sources, AI and automation, Settings.
+
+AI and automation retains chat, agents, all model providers/backends, workflows, integrations, installed/custom skills, memory and notifications. Settings retains local parameters, backup and full license notices, logs and usage diagnostics. Cold opportunities remain separate from inbound leads. The overview reads actual CRM endpoints, distinguishing empty data from a failed request.
+
+Remove the cloud connect/account UI and cloud route; no cloud requests from the shell. Remove the empty team/channel section and company switcher and new channel creation; retain access to existing conversations so no history is deleted. Remove developer-specific workspace, shell timeout, Git staging, diff review, hooks/checkpoints, and developer OAuth setup from normal settings; existing values are preserved. No marketplace browsing in the full-product skill route; keep installed skills and creation. No changes to the upstream commit, data storage, provider interfaces, agent runtime permission checks, source approval policy, or secret storage. UI removal is not a backend authorization boundary; server-side remote/tool restrictions remain separate tasks. Existing integrations and historical data are not deleted.
+
+All changes must ship through the Full build overlay and reproducible patch. Regression tests must enforce the business-first navigation, accessible AI controls, truthful dashboard, and retained license route. Do not restore the generic upstream root navigation in future passes.
+
+The new integration catalog exposes communication, productivity, memory (MuninnDB), weather and Todoist; developer, infrastructure and observability providers cannot be selected for new connections from this catalog. Previously connected providers remain visible in My Connections. Agent local-access grant UI offers document/file and web tools only; removes bulk grant and unrestricted grant for new grants, preserves legacy grants and their revocation. This is a UI policy, not a runtime tool-permission migration.

@@ -49,16 +49,18 @@ describe('CRM Routes (real application router)', () => {
     }
   })
 
-  it('preserves all Huginn routes', () => {
+  it('preserves useful AI routes and redirects removed cloud and marketplace screens', () => {
     const routes = realRouter.getRoutes()
     const huginnPaths = [
       '/chat/:sessionId?', '/space/:spaceId', '/agents/:agentName?', '/models/:provider?',
       '/connections', '/settings', '/logs', '/stats', '/inbox', '/memory',
-      '/routines', '/workflows/:id?', '/cloud', '/skills/:tab?',
+      '/routines', '/workflows/:id?', '/ai', '/settings/local', '/skills/:tab?',
     ]
     for (const p of huginnPaths) {
       expect(routes.find(r => r.path === p)).toBeDefined()
     }
+    expect(routes.find(r => r.path === '/cloud/:pathMatch(.*)*')?.redirect).toBe('/settings')
+    expect(routes.find(r => r.path === '/skills/browse')?.redirect).toBe('/skills/installed')
   })
 
   it('has root redirect to /overview', () => {

@@ -284,3 +284,11 @@ Work in large coherent blocks. Do not stop after writing a plan. Implement, test
 - Full Windows build (scripts/build-valentina.ps1)
 - Isolated runtime smoke test
 - PR — not created (no merge requested)
+
+
+## 2026-12-02 — owner-authorized task-first UI (VAL-P1-001/002)
+
+- Branch: `feature/valentina-task-first-ui-20261202`; base `8a51f3805d52c3786a7cd94fb37d072ce720a952` (last successful Windows installer); pinned Huginn `f01c1d84c08b1de972d8cc268da25602598adff8`. Worktree isolated from the uncommitted offline-restore task. No change to submodule or existing user data.
+- Product contract: `docs/TASK-FIRST-UI.md`, mandated by AGENTS.md. Nine business-first destinations; CRM overview reads real local API, separate AI and settings hubs. Patches 007 and 008 apply in Full build. Hide cloud/account, new group channels, developer settings, marketplace, developer catalog and new unrestricted local grants. Keep model providers, licenses, old histories and ability to revoke existing grants. Backend authorization/least privilege remain separate work; this is UI simplification, not a security guarantee.
+- Local evidence: all 120 frontend test files / 2025 tests passed, Vue typecheck, Vite production build, dependency inventory (512 entries, nine review-required, 293 unique texts), four CRM Go packages, browser-launch Go test passed. Full Windows EXE build and isolated runtime/browser acceptance PASS. Browser: nine business-first destinations, AI/settings hubs, lead conversion, projects, estimates/VAT, revisions/approval, document metadata, reload and original lead; no browser JS errors. HTTP runtime: signed intake, auth, persistence/restart, loopback and project APIs pass. Locally built EXE SHA256 775ac172e642e41a18587540e28476a4d703c66b0277a2b49aa636923315b216 (pre-commit staged-source build; not a publishable exact-commit artifact). CI and owner acceptance not yet claimed.
+- No live source or inference test attempted; no private data or credentials in fixtures. Source commit and exact artifact/CI evidence must be verified before distribution.

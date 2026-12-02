@@ -1,0 +1,351 @@
+diff --git a/web/src/views/connections/useConnectionsViewState.ts b/web/src/views/connections/useConnectionsViewState.ts
+--- a/web/src/views/connections/useConnectionsViewState.ts
++++ b/web/src/views/connections/useConnectionsViewState.ts
+@@ -14,8 +14,7 @@
+ import { fetchCredentialCatalog, type CredentialCatalogEntry } from '../../composables/useCredentialCatalog'
+ 
+ const VALID_CATEGORIES = new Set<ConnectionCategory>([
+-  'all', 'my_connections', 'communication', 'dev_tools',
+-  'cloud', 'productivity', 'databases', 'observability', 'system',
++  'all', 'my_connections', 'communication', 'productivity', 'databases',
+ ])
+ 
+ export function useConnectionsViewState() {
+@@ -93,7 +92,9 @@
+   )
+ 
+   const filteredCatalog = computed(() => {
+-    let list = hydratedCatalog.value
++    let list = hydratedCatalog.value.filter(c =>
++      c.type !== 'coming_soon' && (c.category === 'communication' || c.category === 'productivity' || c.id === 'muninn' || c.id === 'todoist' || c.id === 'weather')
++    )
+     if (activeCategory.value !== 'all' && activeCategory.value !== 'my_connections') {
+       list = list.filter(c => c.category === activeCategory.value)
+     }
+diff --git a/web/src/components/connections/CategoryNav.vue b/web/src/components/connections/CategoryNav.vue
+--- a/web/src/components/connections/CategoryNav.vue
++++ b/web/src/components/connections/CategoryNav.vue
+@@ -78,7 +78,7 @@
+ ])
+ 
+ const categoryOrder: ConnectionCategory[] = [
+-  'communication', 'dev_tools', 'cloud', 'productivity', 'databases', 'observability', 'system',
++  'communication', 'productivity', 'databases',
+ ]
+ 
+ const categoryItems = computed(() =>
+diff --git a/web/src/views/__tests__/ConnectionsView.test.ts b/web/src/views/__tests__/ConnectionsView.test.ts
+--- a/web/src/views/__tests__/ConnectionsView.test.ts
++++ b/web/src/views/__tests__/ConnectionsView.test.ts
+@@ -416,13 +416,13 @@
+     vm.activeCategory = 'dev_tools'
+     await nextTick()
+     const ids = vm.filteredCatalog.map((c: { id: string }) => c.id)
+-    // 'github' is in dev_tools; 'slack' (communication) and 'aws' (cloud) should be excluded
+-    expect(ids).toContain('github')
++    // Legacy categories must not expose new developer connections.
++    expect(ids).not.toContain('github')
+     expect(ids).not.toContain('slack')
+     expect(ids).not.toContain('aws')
+   })
+ 
+-  it('setting activeCategory to all shows entire catalog', async () => {
++  it('setting activeCategory to all shows only business integrations', async () => {
+     const w = mountView()
+     await flushPromises()
+     const vm = w.vm as any
+@@ -430,7 +430,7 @@
+     await nextTick()
+     vm.activeCategory = 'all'
+     await nextTick()
+-    expect(vm.filteredCatalog.length).toBe(3)
++    expect(vm.filteredCatalog.map((c: {id: string}) => c.id)).toEqual(['slack'])
+   })
+ 
+   // ── Connection filtering ─────────────────────────────────────────────────────
+@@ -484,13 +484,13 @@
+   it('merges server catalog entries into filteredCatalog', async () => {
+     mockFetchCredentialCatalog.mockResolvedValue([
+       {
+-        id: 'datadog',
+-        name: 'Datadog',
+-        description: 'Metrics, logs, monitors',
+-        category: 'observability',
++        id: 'notion',
++        name: 'Notion',
++        description: 'Business documents',
++        category: 'productivity',
+         icon: 'DD',
+         icon_color: '#632ca6',
+-        default_label: 'Datadog',
++        default_label: 'Notion',
+         multi_account: false,
+         fields: [],
+         validation: { available: true },
+@@ -499,20 +499,20 @@
+     const w = mountView()
+     await flushPromises()
+     const vm = w.vm as any
+-    expect(vm.filteredCatalog.some((c: { id: string }) => c.id === 'datadog')).toBe(true)
++    expect(vm.filteredCatalog.some((c: { id: string }) => c.id === 'notion')).toBe(true)
+   })
+ 
+   it('server catalog entry has correct type, iconColor, and hydrated state', async () => {
+     mockFetchCredentialCatalog.mockResolvedValue([
+       {
+-        id: 'datadog',
+-        name: 'Datadog',
+-        description: 'Metrics, logs, monitors',
+-        category: 'observability',
++        id: 'notion',
++        name: 'Notion',
++        description: 'Business documents',
++        category: 'productivity',
+         icon: 'DD',
+         icon_color: '#632ca6',
+         type: 'credentials',
+-        default_label: 'Datadog',
++        default_label: 'Notion',
+         multi_account: false,
+         fields: [],
+         validation: { available: true },
+@@ -521,7 +521,7 @@
+     const w = mountView()
+     await flushPromises()
+     const vm = w.vm as any
+-    const dd = vm.filteredCatalog.find((c: { id: string }) => c.id === 'datadog')
++    const dd = vm.filteredCatalog.find((c: { id: string }) => c.id === 'notion')
+     expect(dd).toBeDefined()
+     expect(dd.type).toBe('credentials')
+     expect(dd.iconColor).toBe('#632ca6')
+@@ -567,14 +567,14 @@
+   it('only server catalog entries appear in filteredCatalog (no static catalog)', async () => {
+     mockFetchCredentialCatalog.mockResolvedValue([
+       {
+-        id: 'datadog',
+-        name: 'Datadog',
+-        description: 'Metrics, logs, monitors',
+-        category: 'observability',
++        id: 'notion',
++        name: 'Notion',
++        description: 'Business documents',
++        category: 'productivity',
+         icon: 'DD',
+         icon_color: '#632ca6',
+         type: 'credentials',
+-        default_label: 'Datadog',
++        default_label: 'Notion',
+         multi_account: false,
+         fields: [],
+         validation: { available: true },
+@@ -585,7 +585,7 @@
+     const vm = w.vm as any
+     const ids = vm.filteredCatalog.map((c: { id: string }) => c.id)
+     // Only server-provided entries appear — no hard-coded static catalog
+-    expect(ids).toContain('datadog')
++    expect(ids).toContain('notion')
+     expect(ids).not.toContain('slack')
+     expect(ids).not.toContain('github')
+     expect(vm.filteredCatalog.length).toBe(1)
+diff --git a/web/src/components/connections/__tests__/CategoryNav.test.ts b/web/src/components/connections/__tests__/CategoryNav.test.ts
+--- a/web/src/components/connections/__tests__/CategoryNav.test.ts
++++ b/web/src/components/connections/__tests__/CategoryNav.test.ts
+@@ -23,15 +23,15 @@
+     const w = mountNav()
+     const text = w.text()
+     expect(text).toContain('Communication')
+-    expect(text).toContain('Dev Tools')
+-    expect(text).toContain('Cloud')
++    expect(text).not.toContain('Dev Tools')
++    expect(text).not.toContain('Cloud')
+     expect(text).toContain('Productivity')
+     expect(text).toContain('Databases')
+-    expect(text).toContain('Observability')
+-    expect(text).toContain('System')
++    expect(text).not.toContain('Observability')
++    expect(text).not.toContain('System')
+   })
+ 
+-  it('includes observability in categoryOrder', () => {
++  it('keeps already connected legacy integrations count visible without a developer category', () => {
+     // Verify observability connections are counted and the label renders.
+     // Use a fake observability entry to confirm the category filter works.
+     const connections: CatalogConnection[] = [
+@@ -45,7 +45,7 @@
+     const w = mount(CategoryNav, {
+       props: { category: 'observability', connections },
+     })
+-    expect(w.text()).toContain('Observability')
++    expect(w.text()).not.toContain('Observability')
+     // Connected count badge should appear (1 connected observability entry)
+     expect(w.text()).toContain('1')
+   })
+@@ -53,11 +53,10 @@
+   it('emits update:category when a category button is clicked', async () => {
+     const w = mountNav()
+     const buttons = w.findAll('button')
+-    // Find the "Cloud" button and click it
+-    const cloud = buttons.find(b => b.text().includes('Cloud'))
+-    expect(cloud).toBeDefined()
+-    await cloud!.trigger('click')
+-    expect(w.emitted('update:category')?.[0]).toEqual(['cloud'])
++    const communication = buttons.find(b => b.text().includes('Communication'))
++    expect(communication).toBeDefined()
++    await communication!.trigger('click')
++    expect(w.emitted('update:category')?.[0]).toEqual(['communication'])
+   })
+ 
+   it('shows connected count badge on My Connections', () => {
+diff --git a/web/src/views/AgentsView.vue b/web/src/views/AgentsView.vue
+--- a/web/src/views/AgentsView.vue
++++ b/web/src/views/AgentsView.vue
+@@ -352,6 +352,7 @@
+               <!-- Allow-all quick toggle -->
+               <div class="flex items-center gap-2">
+                 <button
++                  v-if="isLocalAllowAll"
+                   data-testid="local-access-allow-all-btn"
+                   @click="toggleLocalAllowAll"
+                   class="px-2 py-1 rounded text-[11px] font-semibold transition-all"
+@@ -398,7 +399,7 @@
+                   <input
+                     v-model="newApprovedTool"
+                     data-testid="approved-tool-add-input"
+-                    placeholder="tool name (e.g. bash)"
++                    placeholder="tool name"
+                     class="px-2 py-1 rounded-lg text-[11px] font-mono bg-huginn-surface border border-huginn-border w-40"
+                     @keydown.enter.prevent="addApprovedTool(newApprovedTool); newApprovedTool = ''"
+                   />
+@@ -1333,12 +1334,9 @@
+           <div class="w-1/2 border-r overflow-y-auto p-4 space-y-4" style="border-color:#30363d">
+             <div class="flex items-center justify-between">
+               <p class="text-[10px] font-semibold uppercase tracking-widest" style="color:rgba(255,255,255,0.2)">Available</p>
+-              <button @click="localModalGrantAll"
+-                class="text-[10px] px-2 py-0.5 rounded transition-all hover:bg-huginn-blue/10"
+-                style="color:rgba(88,166,255,0.5);border:1px solid rgba(88,166,255,0.15)">Add all</button>
+             </div>
+             <!-- Categories -->
+-            <div v-for="cat in LOCAL_TOOL_CATALOG" :key="cat.category" class="space-y-1">
++            <div v-for="cat in LOCAL_TOOL_CATALOG.filter(c => c.category === 'File System' || c.category === 'Web')" :key="cat.category" class="space-y-1">
+               <p class="text-[10px] font-semibold uppercase px-1" style="color:rgba(255,255,255,0.2);letter-spacing:0.1em">
+                 {{ cat.icon }} {{ cat.category }}
+               </p>
+@@ -1357,29 +1355,6 @@
+                     <div class="text-[10px] mt-0.5" style="color:rgba(255,255,255,0.3)">{{ tool.description }}</div>
+                   </div>
+                   <span class="text-base opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-150 shrink-0 text-huginn-blue" style="text-shadow:0 0 10px #58a6ff">→</span>
+-                </div>
+-              </button>
+-            </div>
+-            <!-- Shell — separated with warning -->
+-            <div class="pt-2 border-t" style="border-color:#30363d">
+-              <p class="text-[10px] font-semibold uppercase px-1 mb-1" style="color:#f85149;letter-spacing:0.1em">
+-                ⚡ Shell — Dangerous
+-              </p>
+-              <button v-for="tool in SHELL_TOOLS" :key="tool.name"
+-                @click="localModalGrant(tool.name)"
+-                :disabled="modalLocalTools.includes(tool.name)"
+-                class="group w-full text-left px-3 py-2 rounded text-xs disabled:opacity-40"
+-                :style="!modalLocalTools.includes(tool.name) && hoveredAvailableName === tool.name
+-                  ? 'background:rgba(248,81,73,0.1);border:1px solid #f85149;box-shadow:0 0 0 1px rgba(248,81,73,0.25),0 0 10px rgba(248,81,73,0.12);color:rgba(255,255,255,0.9);transition:all 0.15s'
+-                  : 'background:rgba(248,81,73,0.05);border:1px solid rgba(248,81,73,0.25);color:rgba(255,255,255,0.75);transition:all 0.15s'"
+-                @mouseover="hoveredAvailableName = tool.name"
+-                @mouseout="hoveredAvailableName = ''">
+-                <div class="flex items-center gap-2">
+-                  <div class="flex-1">
+-                    <div class="font-semibold">{{ tool.label }}</div>
+-                    <div class="text-[10px] mt-0.5" style="color:rgba(255,255,255,0.3)">{{ tool.description }}</div>
+-                  </div>
+-                  <span class="text-base opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all duration-150 shrink-0" style="color:#f85149;text-shadow:0 0 10px #f85149">→</span>
+                 </div>
+               </button>
+             </div>
+@@ -1509,7 +1484,6 @@
+   cancelLocalAllowAll,
+   showLocalAccessModal,
+   LOCAL_TOOL_CATALOG,
+-  SHELL_TOOLS,
+   modalLocalTools,
+   addApprovedTool,
+   removeApprovedTool,
+@@ -1520,7 +1494,6 @@
+   openLocalAccessModal,
+   saveLocalAccessModal,
+   localModalGrant,
+-  localModalGrantAll,
+   isShellTool,
+   toolLabel,
+   toolDescription,
+diff --git a/web/src/views/__tests__/AgentsView.test.ts b/web/src/views/__tests__/AgentsView.test.ts
+--- a/web/src/views/__tests__/AgentsView.test.ts
++++ b/web/src/views/__tests__/AgentsView.test.ts
+@@ -243,33 +243,29 @@
+     expect(wrapper.text()).toContain('Unsaved changes')
+   })
+ 
+-  it('local access Allow all warning click must confirm first', async () => {
+-    await router.push('/agents/Alpha')
+-    await router.isReady()
+-    const wrapper = mount(AgentsView, {
+-      global: { plugins: [router] },
+-      props: { agentName: 'Alpha' },
+-    })
+-    await flushPromises()
+-
+-    const allowAll = wrapper.find('[data-testid="local-access-allow-all-btn"]')
+-    expect(allowAll.exists()).toBe(true)
+-    expect(allowAll.text()).toBe('Allow all')
+-
+-    await allowAll.trigger('click')
+-    await flushPromises()
+-
+-    const confirmBanner = wrapper.find('[data-testid="local-access-allow-all-confirm"]')
+-    expect(confirmBanner.exists()).toBe(true)
+-    expect(confirmBanner.text()).toMatch(/God Mode/i)
+-    expect(confirmBanner.text()).toMatch(/shell/i)
+-    expect(wrapper.find('[data-testid="local-access-allow-all-btn"]').text()).toBe('Allow all')
+-
+-    await wrapper.find('[data-testid="local-access-allow-all-confirm-btn"]').trigger('click')
+-    await flushPromises()
+-
+-    expect(wrapper.find('[data-testid="local-access-allow-all-confirm"]').exists()).toBe(false)
+-    expect(wrapper.find('[data-testid="local-access-allow-all-btn"]').text()).toBe('✓ Allow all')
++  it('does not offer unrestricted access for a new grant', async () => {
++    await router.push('/agents/Alpha')
++    await router.isReady()
++    const wrapper = mount(AgentsView, {
++      global: { plugins: [router], stubs: { Teleport: true } },
++      props: { agentName: 'Alpha' },
++    })
++    await flushPromises()
++    expect(wrapper.find('[data-testid="local-access-allow-all-btn"]').exists()).toBe(false)
++    await wrapper.get('[data-testid="manage-local-access-btn"]').trigger('click')
++    expect(wrapper.text()).toContain('Web search')
++    expect(wrapper.text()).toContain('Read files')
++    expect(wrapper.text()).not.toContain('Git status')
++    expect(wrapper.text()).not.toContain('Run tests')
++    expect(wrapper.text()).not.toContain('Code Intelligence')
++  })
++
++  it('still permits revocation of a legacy wildcard grant', async () => {
++    mockAgentsGet.mockResolvedValue({ name: 'Alpha', model: 'gpt-4', local_tools: ['*'] })
++    const wrapper = mount(AgentsView, { global: { plugins: [router] }, props: { agentName: 'Alpha' } })
++    await flushPromises()
++    await wrapper.get('[data-testid="local-access-allow-all-btn"]').trigger('click')
++    expect(wrapper.find('[data-testid="local-access-allow-all-btn"]').exists()).toBe(false)
+   })
+ 
+   const editorMount = (props: { agentName?: string } = { agentName: 'new' }) => mount(AgentsView, {
+@@ -299,12 +295,6 @@
+ 
+     expect(wrapper.get('[data-testid="model-tools-warning"]').text()).toBe(MODEL_TOOL_WARNING)
+     expect(wrapper.find('[data-testid="local-access-model-tools-warning"]').exists()).toBe(false)
+-
+-    await wrapper.get('[data-testid="local-access-allow-all-btn"]').trigger('click')
+-    await flushPromises()
+-    await wrapper.get('[data-testid="local-access-allow-all-confirm-btn"]').trigger('click')
+-    await flushPromises()
+-    expect(wrapper.get('[data-testid="local-access-model-tools-warning"]').text()).toBe(MODEL_TOOL_WARNING)
+ 
+     await wrapper.get('[data-testid="open-model-picker"]').trigger('click')
+     await flushPromises()
