@@ -292,13 +292,23 @@ func (s *Server) handleGetOpportunity(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListLeads(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 	limit := parseInt(r.URL.Query().Get("limit"), 50)
+	if limit < 1 || limit > 100 {
+		limit = 50
+	}
 	offset := parseInt(r.URL.Query().Get("offset"), 0)
-	leads, err := s.store.ListInboundLeads(r.Context(), status, limit, offset)
+	if offset > 100000 {
+		offset = 100000
+	}
+	leads, err := s.store.ListInboundLeads(r.Context(), status, limit+1, offset)
 	if err != nil {
 		writeDomainError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"leads": leads, "count": len(leads)})
+	hasMore := len(leads) > limit
+	if hasMore {
+		leads = leads[:limit]
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"leads": leads, "count": len(leads), "has_more": hasMore})
 }
 
 // handleCreateLead creates a new inbound lead.
@@ -307,6 +317,12 @@ func (s *Server) handleCreateLead(w http.ResponseWriter, r *http.Request) {
 	if err := withJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if body.CompanyID != nil {
+		if _, err := s.store.GetCompany(r.Context(), *body.CompanyID); err != nil {
+			writeDomainError(w, err)
+			return
+		}
 	}
 	if err := s.store.CreateInboundLead(r.Context(), &body); err != nil {
 		writeDomainError(w, err)
@@ -347,7 +363,15 @@ func (s *Server) handleCreateCompany(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := prepareCompany(&body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := s.store.CreateCompany(r.Context(), &body); err != nil {
+		if errors.Is(err, domain.ErrCompanyExists) {
+			writeError(w, http.StatusConflict, "company already exists")
+			return
+		}
 		writeDomainError(w, err)
 		return
 	}

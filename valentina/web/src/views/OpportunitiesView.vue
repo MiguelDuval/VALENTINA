@@ -1,5 +1,5 @@
 <template>
-  <div class="valentina-page">
+  <div ref="pageRoot" class="valentina-page">
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Холодные возможности</h1>
       <p class="valentina-page-subtitle">Общедоступные коммерческие возможности с проверяемыми первоисточниками</p>
@@ -7,11 +7,12 @@
 
     <div class="valentina-toolbar">
       <label for="opportunity-status">Статус</label>
-      <select id="opportunity-status" v-model="filterStatus" @change="changeFilter">
+      <select id="opportunity-status" v-model="filterStatus" :disabled="loading" @change="changeFilter">
         <option value="">Все статусы</option>
         <option v-for="status in statuses" :key="status" :value="status">{{ statusLabel(status) }}</option>
       </select>
       <span class="valentina-toolbar-count">{{ opps.length }} на этой странице</span>
+      <div class="valentina-pagination valentina-pagination-top"><button type="button" :disabled="loading || offset === 0" @click="previousPage">Назад</button><span>Страница {{ pageNumber }}</span><button type="button" :disabled="loading || !hasMore" @click="nextPage">Далее</button></div>
     </div>
 
     <div v-if="error" class="valentina-error" role="alert">
@@ -57,6 +58,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { apiFetch } from '../composables/useApi'
 
+const pageRoot = ref(null)
+const scrollTop = () => { if (pageRoot.value) pageRoot.value.scrollTop = 0 }
 const PAGE_SIZE = 25
 const statuses = ['candidate', 'verified', 'needs_review', 'qualified', 'rejected', 'expired', 'archived']
 const filterStatus = ref('')
@@ -106,17 +109,20 @@ const load = async () => {
 
 const changeFilter = () => {
   offset.value = 0
+  scrollTop()
   load()
 }
 const nextPage = () => {
   if (!loading.value && hasMore.value) {
     offset.value += PAGE_SIZE
+    scrollTop()
     load()
   }
 }
 const previousPage = () => {
   if (!loading.value && offset.value > 0) {
     offset.value = Math.max(0, offset.value - PAGE_SIZE)
+    scrollTop()
     load()
   }
 }
@@ -125,7 +131,7 @@ onMounted(load)
 </script>
 
 <style scoped>
-.valentina-page { padding: 24px; max-width: 1000px; margin: 0 auto; }
+.valentina-page { width: 100%; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; overflow-wrap: anywhere;  padding: 24px; max-width: 1000px; margin: 0 auto; }
 .valentina-page-header { margin-bottom: 24px; }
 .valentina-page-title { font-size: 24px; font-weight: 600; margin: 0 0 8px; color: var(--valentina-text); }
 .valentina-page-subtitle { font-size: 14px; color: var(--valentina-muted); margin: 0; }
@@ -147,5 +153,6 @@ onMounted(load)
 .valentina-cell-location { font-size: 12px; color: var(--valentina-muted); }
 .valentina-pagination { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 20px 0 8px; color: var(--valentina-muted); font-size: 13px; }
 .valentina-pagination button { padding: 8px 13px; border: 1px solid var(--valentina-border); border-radius: 6px; color: var(--valentina-text); background: var(--valentina-surface); cursor: pointer; }
+.valentina-pagination-top { margin: 0 0 0 auto; gap: 8px; }
 .valentina-pagination button:disabled { opacity: .4; cursor: not-allowed; }
 </style>

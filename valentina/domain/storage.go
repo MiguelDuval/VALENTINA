@@ -395,10 +395,17 @@ func ensureMigrationColumn(ctx context.Context, tx *sql.Tx, table, column string
 	return nil
 }
 
+// ErrCompanyExists signals an existing normalized company name.
+var ErrCompanyExists = errors.New("company already exists")
+
 // CreateCompany inserts a new company record.
 func (s *Store) CreateCompany(ctx context.Context, c *Company) error {
 	if c.CompanyID == "" {
 		c.CompanyID = NewCompanyID()
+	}
+	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" {
+		return errors.New("validation: company name required")
 	}
 	c.NormalizedName = NormalizeCompanyName(c.Name)
 	now := time.Now().UTC()
@@ -416,16 +423,26 @@ func (s *Store) CreateCompany(ctx context.Context, c *Company) error {
 		return fmt.Errorf("marshal source_evidence_ids: %w", err)
 	}
 
-	_, err = s.db.ExecContext(ctx, `
+	result, err := s.db.ExecContext(ctx, `
 		INSERT INTO companies (company_id, name, normalized_name, website, domain, industry_tags,
 			municipality, province, autonomous_community, country_code, location_text,
 			source_evidence_ids, first_seen_at, last_seen_at, notes)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(normalized_name) DO NOTHING`,
 		c.CompanyID, c.Name, c.NormalizedName, c.Website, c.Domain, string(industryTags),
 		locStr(c.Location, "municipality"), locStr(c.Location, "province"),
 		locStr(c.Location, "autonomous_community"), locStr(c.Location, "country_code"), locStr(c.Location, "location_text"),
 		string(sourceEvid), c.FirstSeenAt.Format(time.RFC3339), c.LastSeenAt.Format(time.RFC3339), c.Notes)
-	return err
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrCompanyExists
+	}
+	return nil
 }
 
 // sourceEvidenceTable is the CREATE TABLE statement for source evidence.
@@ -1353,7 +1370,7 @@ func (s *Store) ListOpportunities(ctx context.Context, status string, limit, off
 		query += ` WHERE status = ?`
 		args = append(args, status)
 	}
-	query += ` ORDER BY first_seen_at DESC LIMIT ? OFFSET ?`
+	query += ` ORDER BY first_seen_at DESC, opportunity_id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
@@ -1440,7 +1457,7 @@ func (s *Store) ListInboundLeads(ctx context.Context, status string, limit, offs
 		query += ` WHERE status = ?`
 		args = append(args, status)
 	}
-	query += ` ORDER BY received_at DESC LIMIT ? OFFSET ?`
+	query += ` ORDER BY received_at DESC, lead_id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)

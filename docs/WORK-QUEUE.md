@@ -27,7 +27,7 @@ This queue is the product-level source of task priority. Status changes require 
 
 - VAL-P3-005 First-source onboarding — corrective implementation 2026-12-02: registry form, pending registration, explicit review and approval, official Atom template, direct search link, synthetic first-candidate and runtime/browser regression tests. Frontend 2028/2028 and targeted Go onboarding tests PASS (including first candidate persisted from synthetic RSS). Full build and runtime/browser verification pending. Live source and inference acceptance remain separate.
 
-- VAL-P3-006 Scout multi-provider discovery — implementation underway 2026-12-02: fixed official search endpoints, AI query planning for GDELT/Brave, TED active local works search, scoped admission and evidence persistence, editable scope and source selection. Runtime and CI verification pending; arbitrary web verification and recurring autonomous operation not accepted.
+- VAL-P3-006 Scout multi-provider discovery — implementation underway 2026-12-02: fixed official search endpoints, AI query planning for GDELT/Brave, TED active local works search, scoped admission and evidence persistence, editable scope and source selection. Prior scout base da1b3e39: local full build and TED/FreeSerp live integration passed; GitHub Actions run 46924310393 success verified 2026-12-04. Original-page verification, broad autonomous discovery and recurring operation not accepted.
 
 ## P4 — AI enrichment and controlled automation
 - VAL-P4-001 NVIDIA NIM compatibility — BLOCKED until a local key is configured and live test approved.
@@ -55,3 +55,5 @@ This queue is the product-level source of task priority. Status changes require 
 - Never stage all files, delete user artifacts, force-push, reset, rebase, clean or rewrite history.
 - A local build is not GitHub CI success. Record actual Actions evidence after push.
 - Do not claim all-internet coverage. Prefer source diversity and verified contactability, not raw result count.
+
+- VAL-CRM-20261204 — usability corrective pass: actual Chrome reproduced clipping in opportunities and leads. Add bounded scroll containers to opportunities, detail, leads, companies; add persistent company registration, duplicate protection, and company selection in manual intake/projects; correct lead server pagination and nested contact/location display; remove broken lead-to-public-opportunity action (mandatory evidence was absent; linked project workflow remains). LOCAL CHECKS PASS: 2028 frontend tests, Vue typecheck, Vite, all four Go domain packages, launcher test, server compile, Windows EXE, isolated runtime and Chrome browser acceptance including wheel scrolling, pagination, company creation and duplicate rejection, persistence and project linkage. Exact CI artifact and installed upgrade acceptance separate.

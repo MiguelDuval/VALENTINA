@@ -1,5 +1,5 @@
 <template>
-  <div class="valentina-page">
+  <div ref="pageRoot" class="valentina-page">
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Входящие заявки</h1>
       <p class="valentina-page-subtitle">Клиентские запросы, поступившие через каналы связи бизнеса</p>
@@ -20,6 +20,7 @@
           <label class="valentina-detail-label">Канал</label>
           <div class="valentina-detail-value">{{ selectedLead.inbound_channel }}</div>
         </div>
+        <div v-if="selectedLead.company_id" class="valentina-detail-field"><label class="valentina-detail-label">Компания</label><div class="valentina-detail-value">{{ companies.find(c=>c.company_id===selectedLead.company_id)?.name || selectedLead.company_id }}</div></div>
         <div class="valentina-detail-field">
           <label class="valentina-detail-label">Получено</label>
           <div class="valentina-detail-value">{{ formatDate(selectedLead.received_at) }}</div>
@@ -40,7 +41,7 @@
         </div>
         <div class="valentina-detail-field">
           <label class="valentina-detail-label">Местоположение</label>
-          <div class="valentina-detail-value">{{ selectedLead.location_text || '—' }}</div>
+          <div class="valentina-detail-value">{{ selectedLead.project_location?.location_text || [selectedLead.project_location?.municipality, selectedLead.project_location?.province, selectedLead.project_location?.country_code].filter(Boolean).join(', ') || '—' }}</div>
         </div>
         <div class="valentina-detail-field">
           <label class="valentina-detail-label">Бюджет</label>
@@ -52,11 +53,11 @@
         <div class="valentina-detail-field">
           <label class="valentina-detail-label">Контактное лицо</label>
           <div class="valentina-detail-value">
-            <span v-if="selectedLead.contact_name">{{ selectedLead.contact_name }}</span>
-            <span v-if="selectedLead.contact_email"> ({{ selectedLead.contact_email }})</span>
-            <span v-if="selectedLead.contact_phone"> · {{ selectedLead.contact_phone }}</span>
-            <span v-if="selectedLead.contact_purpose"> — {{ selectedLead.contact_purpose }}</span>
-            <span v-if="!selectedLead.contact_name && !selectedLead.contact_email">—</span>
+            <span v-if="selectedLead.contact_info?.name">{{ selectedLead.contact_info?.name }}</span>
+            <span v-if="selectedLead.contact_info?.email"> ({{ selectedLead.contact_info?.email }})</span>
+            <span v-if="selectedLead.contact_info?.phone"> · {{ selectedLead.contact_info?.phone }}</span>
+            <span v-if="selectedLead.contact_info?.purpose"> — {{ selectedLead.contact_info?.purpose }}</span>
+            <span v-if="!selectedLead.contact_info?.name && !selectedLead.contact_info?.email && !selectedLead.contact_info?.phone">—</span>
           </div>
         </div>
         <div class="valentina-detail-actions">
@@ -65,7 +66,7 @@
           <button type="button" class="valentina-btn" :class="`valentina-btn-${actionClass('qualified')}`" @click="changeStatus('qualified')" :disabled="!canTransition('qualified')">Квалифицировать</button>
           <button type="button" class="valentina-btn" :class="`valentina-btn-${actionClass('declined')}`" @click="changeStatus('declined')" :disabled="!canTransition('declined')">Отклонить</button>
           <button type="button" class="valentina-btn" :class="`valentina-btn-${actionClass('spam')}`" @click="changeStatus('spam')" :disabled="!canTransition('spam')">Пометить спамом</button>
-          <button type="button" class="valentina-btn" @click="convertToOpportunity" :disabled="selectedLead.status !== 'qualified'" v-if="selectedLead.status === 'qualified'">Создать возможность</button>
+
         </div>
       </div>
     </div>
@@ -73,11 +74,13 @@
     <div v-else class="valentina-leads-list">
       <div class="valentina-toolbar">
         <label for="lead-status">Статус</label>
-        <select id="lead-status" v-model="filterStatus" @change="changeFilter">
+        <select id="lead-status" v-model="filterStatus" :disabled="loading" @change="changeFilter">
           <option value="">Все статусы</option>
           <option v-for="status in statuses" :key="status" :value="status">{{ statusLabel(status) }}</option>
         </select>
-        <span class="valentina-toolbar-count">{{ leads.length }} заявок</span>
+        <span class="valentina-toolbar-count">{{ leads.length }} заявок на странице</span>
+        <button type="button" class="valentina-btn" @click="scrollToCreate">Добавить заявку</button>
+        <div class="valentina-pagination valentina-pagination-top"><button type="button" :disabled="loading || offset === 0" @click="previousPage">Назад</button><span>Страница {{ pageNumber }}</span><button type="button" :disabled="loading || !hasMore" @click="nextPage">Далее</button></div>
       </div>
 
       <div v-if="error" class="valentina-error" role="alert">
@@ -108,7 +111,7 @@
       </div>
     </div>
 
-    <div class="valentina-create-section">
+    <div v-if="!selectedLead" id="create-lead" class="valentina-create-section">
       <h3 class="valentina-create-title">Создать входящую заявку вручную</h3>
       <form @submit.prevent="createLead" class="valentina-create-form">
         <div class="valentina-form-field">
@@ -118,6 +121,11 @@
         <div class="valentina-form-field">
           <label for="lead-channel">Канал</label>
           <input id="lead-channel" v-model="newLead.inbound_channel" type="text" required placeholder="например: веб-сайт, телефон" />
+        </div>
+        <div class="valentina-form-field">
+          <label for="lead-company">Компания (необязательно)</label>
+          <select id="lead-company" v-model="newLead.company_id"><option value="">Не указана</option><option v-for="company in companies" :key="company.company_id" :value="company.company_id">{{ company.name }}</option></select>
+          <RouterLink to="/valentina/companies">Открыть реестр компаний</RouterLink>
         </div>
         <div class="valentina-form-field">
           <label for="lead-consent">Согласие на обработку персональных данных</label>
@@ -136,6 +144,8 @@ import { ref, onMounted, computed, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { apiFetch } from '../composables/useApi'
 
+const pageRoot = ref(null)
+const scrollTop = () => { if (pageRoot.value) pageRoot.value.scrollTop = 0 }
 const PAGE_SIZE = 25
 const filterStatus = ref('')
 const offset = ref(0)
@@ -150,6 +160,9 @@ const route = useRoute()
 const detailLoading = ref(false)
 const detailError = ref(null)
 
+const scrollToCreate = () => document.getElementById("create-lead")?.scrollIntoView({block:"start"})
+const companies = ref([])
+const loadCompanies = async () => { try { const r = await apiFetch("/api/v1/valentina/companies"); companies.value = r.companies || [] } catch { companies.value = [] } }
 const creating = ref(false)
 const createError = ref(null)
 const createSuccess = ref(false)
@@ -158,6 +171,7 @@ const createdLeadSummary = ref('')
 const newLead = ref({
   request_summary: '',
   inbound_channel: '',
+  company_id: '',
   privacy_notice: false
 })
 
@@ -213,7 +227,7 @@ const load = async () => {
   loading.value = true
   error.value = null
   try {
-    const res = await apiFetch('/api/v1/valentina/leads?limit=' + PAGE_SIZE + '&offset=' + offset.value)
+    const res = await apiFetch('/api/v1/valentina/leads?limit=' + PAGE_SIZE + '&offset=' + offset.value + (filterStatus.value ? '&status=' + encodeURIComponent(filterStatus.value) : ''))
     leads.value = res.leads || []
     hasMore.value = Boolean(res.has_more)
   } catch (e) {
@@ -226,12 +240,14 @@ const load = async () => {
 
 const changeFilter = () => {
   offset.value = 0
+  scrollTop()
   load()
 }
 
 const nextPage = () => {
   if (!loading.value && hasMore.value) {
     offset.value += PAGE_SIZE
+    scrollTop()
     load()
   }
 }
@@ -239,6 +255,7 @@ const nextPage = () => {
 const previousPage = () => {
   if (!loading.value && offset.value > 0) {
     offset.value = Math.max(0, offset.value - PAGE_SIZE)
+    scrollTop()
     load()
   }
 }
@@ -249,6 +266,7 @@ const selectLead = async (leadID) => {
   try {
     const res = await apiFetch('/api/v1/valentina/leads/' + encodeURIComponent(leadID))
     selectedLead.value = res.lead || res
+    scrollTop()
     linkedProject.value = null
     const linked = await apiFetch('/api/v1/valentina/leads/' + encodeURIComponent(leadID) + '/project')
     linkedProject.value = linked.project || null
@@ -263,7 +281,7 @@ const selectLead = async (leadID) => {
 watch(() => route?.query?.lead, (id) => { if (typeof id === 'string') selectLead(id) }, { immediate: true })
 
 const changeStatus = async (newStatus) => {
-  if (!selectedLead.value || !canTransition(newStatus)) return
+  if (!selectedLead.value || detailLoading.value || !canTransition(newStatus)) return
   detailLoading.value = true
   detailError.value = null
   try {
@@ -287,35 +305,8 @@ const changeStatus = async (newStatus) => {
   }
 }
 
-const convertToOpportunity = async () => {
-  if (!selectedLead.value || selectedLead.value.status !== 'qualified') return
-  detailLoading.value = true
-  detailError.value = null
-  try {
-    await apiFetch('/api/v1/valentina/opportunities', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Из входящей заявки: ' + selectedLead.value.request_summary,
-        summary: 'Создано из заявки ' + selectedLead.value.lead_id,
-        opportunity_type: 'direct_request',
-        status: 'candidate',
-        demand_evidence_type: 'direct_request',
-        source_evidence_ids: [],
-        company_id: selectedLead.value.company_id || undefined
-      })
-    })
-    await load()
-    selectedLead.value = null
-  } catch (e) {
-    detailError.value = 'Не удалось создать возможность'
-    console.error(e)
-  } finally {
-    detailLoading.value = false
-  }
-}
-
 const createLead = async () => {
+  if (creating.value) return
   creating.value = true
   createError.value = null
   createSuccess.value = false
@@ -324,11 +315,12 @@ const createLead = async () => {
     const res = await apiFetch('/api/v1/valentina/leads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newLead.value)
+      body: JSON.stringify({...newLead.value, company_id:newLead.value.company_id || undefined})
     })
     createdLeadSummary.value = newLead.value.request_summary
     createSuccess.value = true
-    newLead.value = { request_summary: '', inbound_channel: '', privacy_notice: false }
+    newLead.value = { request_summary: '', inbound_channel: '', company_id:'', privacy_notice: false }
+    filterStatus.value = ''; offset.value = 0
     await load()
   } catch (e) {
     createError.value = 'Не удалось создать заявку'
@@ -338,11 +330,12 @@ const createLead = async () => {
   }
 }
 
-onMounted(load)
+onMounted(async () => { await Promise.all([load(), loadCompanies()]) })
 </script>
 
 <style scoped>
-.valentina-page { padding: 24px; max-width: 1000px; margin: 0 auto; }
+.valentina-page { width: 100%; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; overflow-wrap: anywhere;  padding: 24px; max-width: 1000px; margin: 0 auto; }
+.valentina-pagination-top { margin: 0 0 0 auto !important; gap: 8px; }
 .valentina-page-header { margin-bottom: 24px; }
 .valentina-page-title { font-size: 24px; font-weight: 600; margin: 0 0 8px 0; color: var(--valentina-text); }
 .valentina-page-subtitle { font-size: 14px; color: var(--valentina-muted); margin: 0; }
@@ -396,7 +389,7 @@ onMounted(load)
 .valentina-create-form { display: flex; flex-direction: column; gap: 12px; }
 .valentina-form-field { display: flex; flex-direction: column; gap: 6px; }
 .valentina-form-field label { font-size: 13px; color: var(--valentina-muted); font-weight: 500; }
-.valentina-form-field input[type="text"] { padding: 8px 12px; border: 1px solid var(--valentina-border); border-radius: 6px; background: var(--valentina-bg); color: var(--valentina-text); font-size: 14px; }
+.valentina-form-field input[type="text"],.valentina-form-field select { padding: 8px 12px; border: 1px solid var(--valentina-border); border-radius: 6px; background: var(--valentina-bg); color: var(--valentina-text); font-size: 14px; }
 .valentina-form-field input[type="checkbox"] { margin: 4px 0; width: 16px; height: 16px; }
 .valentina-btn { padding: 10px 18px; border: 1px solid var(--valentina-border); border-radius: 6px; background: var(--valentina-accent); color: #001a14; font-weight: 600; cursor: pointer; font-size: 14px; }
 .valentina-btn:disabled { opacity: .6; cursor: not-allowed; }
@@ -412,5 +405,6 @@ onMounted(load)
 .valentina-detail-field { display: flex; gap: 16px; }
 .valentina-detail-label { width: 200px; color: var(--valentina-muted); font-size: 13px; font-weight: 500; }
 .valentina-detail-value { color: var(--valentina-text); font-size: 14px; }
+.valentina-form-field a { color:var(--valentina-blue); text-decoration:underline; font-size:13px; }
 .valentina-detail-actions { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
 </style>

@@ -31,7 +31,7 @@
         <form data-test="project-form" @submit.prevent="saveProject">
           <fieldset :disabled="busy"><div class="form-grid">
             <label>Название<input v-model="form.title" data-test="project-title" required maxlength="240" /></label>
-            <label>Компания (необязательно)<select v-model="form.company_id"><option value="">Не указана</option><option v-for="company in companies" :key="company.company_id" :value="company.company_id">{{ company.name }}</option></select></label>
+            <label>Компания (необязательно)<select v-model="form.company_id"><option value="">Не указана</option><option v-for="company in companies" :key="company.company_id" :value="company.company_id">{{ company.name }}</option></select><RouterLink to="/valentina/companies">Открыть реестр компаний</RouterLink></label>
             <label class="wide">Описание<textarea v-model="form.description" maxlength="10000" /></label>
             <label class="wide">Объём и виды работ<textarea v-model="form.service_scope" maxlength="4000" /></label>
             <label>Место работ<input v-model="form.location_text" maxlength="500" placeholder="Не указано" /></label>

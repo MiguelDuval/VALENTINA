@@ -233,7 +233,7 @@ watch(id, load, { immediate: true })
 </script>
 
 <style scoped>
-.valentina-page { max-width: 1040px; margin: 0 auto; padding: 24px; color: var(--valentina-text); }
+.valentina-page { width: 100%; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; overflow-wrap: anywhere;  max-width: 1040px; margin: 0 auto; padding: 24px; color: var(--valentina-text); }
 .valentina-page-header { margin-bottom: 20px; }
 .valentina-back-link { display: inline-block; margin-bottom: 14px; color: var(--valentina-blue); text-decoration: none; }
 .valentina-back-link:hover { text-decoration: underline; }
