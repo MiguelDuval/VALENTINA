@@ -70,6 +70,14 @@
         </article>
       </section>
 
+      <section class="valentina-panel">
+        <h2>Помощь рабочего агента</h2>
+        <p class="valentina-muted">Аудит и оценка сохранённых наблюдений. Не заменяет проверку первоисточника и не меняет статус.</p>
+        <div class="valentina-agent-actions">
+          <RouterLink class="valentina-source-link" :to="{path:'/agents/workbench',query:{opportunity:opportunity.opportunity_id,role:'auditor'}}">Аудит доказательств →</RouterLink>
+          <RouterLink class="valentina-source-link" :to="{path:'/agents/workbench',query:{opportunity:opportunity.opportunity_id,role:'assessor'}}">Оценить соответствие →</RouterLink>
+        </div>
+      </section>
       <section v-if="opportunity.fit_assessment" class="valentina-panel">
         <div class="valentina-section-heading"><h2>Соответствие профилю</h2><span class="valentina-badge valentina-badge-muted">{{ opportunity.fit_assessment.fit_status || 'не оценено' }}</span></div>
         <p class="valentina-muted">Версия профиля: {{ opportunity.fit_assessment.profile_version || '—' }} · {{ formatDate(opportunity.fit_assessment.evaluated_at) }}</p>
@@ -233,6 +241,7 @@ watch(id, load, { immediate: true })
 </script>
 
 <style scoped>
+.valentina-agent-actions {display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;}
 .valentina-page { width: 100%; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; overflow-wrap: anywhere;  max-width: 1040px; margin: 0 auto; padding: 24px; color: var(--valentina-text); }
 .valentina-page-header { margin-bottom: 20px; }
 .valentina-back-link { display: inline-block; margin-bottom: 14px; color: var(--valentina-blue); text-decoration: none; }

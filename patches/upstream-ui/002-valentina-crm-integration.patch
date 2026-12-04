@@ -47,7 +47,7 @@ index 7df33d2..cb69d2d 100644
  	"github.com/scrypster/huginn/internal/stats"
  	"github.com/scrypster/huginn/internal/storage"
  	"github.com/scrypster/huginn/internal/symbol"
-@@ -3759,4 +3761,24 @@ func startServer(cfg *config.Config) (srv *server.Server, token string, cleanup
+@@ -3759,4 +3761,27 @@ func startServer(cfg *config.Config) (srv *server.Server, token string, cleanup
  	srv.SetVersion(version)
  
  	ctx := context.Background()
@@ -68,6 +68,9 @@ index 7df33d2..cb69d2d 100644
 +		}
 +		valentinaStore = store
 +		crmAPI := valentinaapi.NewServer(valentinaStore)
++		crmAPI.ConfigureBusinessAgents(srv.PersistAgent, func(def agentslib.AgentDef) (backend.Backend, error) {
++			return serveCache.For(def.Provider, def.Endpoint, def.APIKey, def.Model)
++		})
 +		srv.SetValentinaAPI(crmAPI)
 +		cleanupFns = append(cleanupFns, func() { _ = valentinaStore.Close() })
 +	}

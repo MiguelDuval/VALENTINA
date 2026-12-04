@@ -29,6 +29,9 @@ type Server struct {
 	log               *slog.Logger
 	fetchSource       func(context.Context, *domain.Source) (*sourceadapter.FetchResult, error)
 	searchSource      func(context.Context, *domain.Source, scoutScope) (scoutResult, error)
+	businessAgents    businessAgentServices
+	businessCreateMu  sync.Mutex
+	businessRunMu     sync.Mutex
 	researchMu        sync.Mutex
 	backupMu          sync.Mutex
 	activeResearch    map[string]context.CancelFunc
@@ -224,6 +227,9 @@ func (s *Server) Routes() map[string]http.HandlerFunc {
 		"GET /api/v1/valentina/query-packs":                s.handleListQueryPacks,
 		"GET /api/v1/valentina/geography":                  s.handleGetGeography,
 		"GET /api/v1/valentina/scout/status":               s.handleScoutStatus,
+	}
+	for pattern, handler := range s.businessAgentRoutes() {
+		routes[pattern] = handler
 	}
 	for pattern, handler := range s.projectRoutes() {
 		routes[pattern] = handler
@@ -432,8 +438,9 @@ func (s *Server) handleListResearchRuns(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		domain.ResearchRun
-		Services string `json:"services,omitempty"`
-		Region   string `json:"region,omitempty"`
+		Services  string `json:"services,omitempty"`
+		Region    string `json:"region,omitempty"`
+		AgentName string `json:"agent_name,omitempty"`
 	}
 	if err := withJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -553,6 +560,24 @@ func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request)
 				}
 			}
 		}
+	}
+	if body.AgentName != "" {
+		execution, agentErr := s.resolveBusinessAgent(body.AgentName, "scout")
+		if agentErr != nil {
+			writeError(w, http.StatusBadRequest, "search agent unavailable")
+			return
+		}
+		hasAI := false
+		for _, src := range selected {
+			if usesAIPlanner(src.RetrievalMethod) {
+				hasAI = true
+			}
+		}
+		if !hasAI {
+			writeError(w, http.StatusBadRequest, "search agent requires an AI search index")
+			return
+		}
+		scope.Agent = execution
 	}
 	ids := make([]string, 0, len(selected))
 	for _, src := range selected {

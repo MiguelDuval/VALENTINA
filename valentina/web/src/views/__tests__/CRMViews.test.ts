@@ -52,7 +52,7 @@ describe('CRM Routes (real application router)', () => {
   it('preserves useful AI routes and redirects removed cloud and marketplace screens', () => {
     const routes = realRouter.getRoutes()
     const huginnPaths = [
-      '/chat/:sessionId?', '/space/:spaceId', '/agents/:agentName?', '/models/:provider?',
+      '/chat/:sessionId?', '/space/:spaceId', '/agents/workbench', '/agents/:agentName?', '/models/:provider?',
       '/connections', '/settings', '/logs', '/stats', '/inbox', '/memory',
       '/routines', '/workflows/:id?', '/ai', '/settings/local', '/skills/:tab?',
     ]

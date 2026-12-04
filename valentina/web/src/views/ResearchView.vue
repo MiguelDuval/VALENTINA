@@ -7,6 +7,12 @@
 
     <section class="scout-settings">
       <div class="scout-heading"><strong>Задание разведчику</strong><a href="#/valentina/sources" class="scout-link">Настроить источники →</a></div>
+      <label>Агент-разведчик <select v-model="agentName" :disabled="running">
+        <option value="">Встроенный поисковый разведчик (основная модель)</option>
+        <option v-for="a in scoutAgents" :key="a.name" :value="a.name">{{ a.label }} · {{ a.model }}</option>
+      </select></label>
+      <p class="valentina-toolbar-count"><a class="scout-link" href="#/agents/workbench">Создать и настроить рабочего агента →</a> <span v-if="agentName">Выбранный агент формирует запросы к FreeSerp, Brave и GDELT. TED и RSS работают без ИИ.</span></p>
+      <p v-if="agentName && !hasAIIndex" class="valentina-error">Выберите хотя бы один разрешённый веб-индекс FreeSerp, Brave или GDELT.</p>
       <label>Что искать <input v-model="services" maxlength="200" placeholder="Ремонт, отделка и небольшое строительство" /></label>
       <label>География <select v-model="region"><option value="valencia">Провинция Валенсия</option><option value="comunitat">Валенсийское сообщество</option><option value="spain">Испания</option></select></label>
       <p class="valentina-toolbar-count">Параметры передаются поисковому ИИ и индексам. Не вводите личные данные клиентов. TED применяет географию и класс работ; обычные RSS/Atom-ленты не фильтруются этим заданием автоматически.</p>
@@ -20,7 +26,7 @@
       <p class="valentina-toolbar-count">Для поиска по веб-индексу подключите Brave; GDELT ищет в новостях, TED — в тендерах. Можно запускать отдельно, не ожидая недоступный источник.</p>
     </section>
     <div class="valentina-toolbar">
-      <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources">{{ running ? 'Исследование выполняется…' : 'Запустить исследование' }}</button>
+      <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources || (Boolean(agentName) && !hasAIIndex)">{{ running ? 'Исследование выполняется…' : 'Запустить исследование' }}</button>
       <button type="button" class="valentina-btn" @click="refresh" :disabled="loading">Обновить</button>
       <span v-if="!hasApprovedSources" class="valentina-toolbar-count" style="color: var(--valentina-red)">Нет разрешённых источников — <a href="#/valentina/sources" class="text-valentina-accent underline">Добавить источник поиска →</a></span>
       <span v-else class="valentina-toolbar-count">Ручной запуск утверждённых источников. Результаты требуют ручной проверки.</span>
@@ -53,7 +59,7 @@
             <button type="button" class="valentina-btn valentina-btn-danger" @click="cancelRun(r.run_id)">Отмена</button>
           </div>
           <div v-else-if="r.status === 'completed' || r.status === 'failed'" class="valentina-run-actions">
-            <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources">Новый запуск</button>
+            <button type="button" class="valentina-btn" @click="startRun" :disabled="loading || running || !hasApprovedSources || (Boolean(agentName) && !hasAIIndex)">Новый запуск</button>
           </div>
           <div v-if="r.notes" class="valentina-card-notes">{{ r.notes }}</div><a v-if="r.status === 'completed' && r.candidate_count" href="#/valentina/opportunities" class="scout-link">Открыть найденные заказы →</a>
         </div>
@@ -76,6 +82,20 @@ const selected = ref([])
 const services = ref('reformas, rehabilitación, albañilería, pintura, instalaciones y pequeñas obras')
 const region = ref('valencia')
 const scoutStatus = ref({})
+const scoutAgents = ref([])
+const agentName = ref('')
+const hasAIIndex = computed(() => sources.value.some(s => s.manual_run_allowed === true && selected.value.includes(s.source_id) && ['freeserp_search','brave_search','gdelt_search'].includes(s.retrieval_method)))
+const loadScoutAgents = async () => {
+  try {
+    const data = await apiFetch('/api/v1/valentina/business-agents')
+    scoutAgents.value = (Array.isArray(data.agents) ? data.agents : []).filter(a=>a.role==='scout' && a.ready)
+    const requested = new URLSearchParams((window.location.hash.split('?')[1] || '')).get('agent')
+    if (requested && scoutAgents.value.some(a=>a.name===requested)) {
+      agentName.value=requested
+      selected.value=sources.value.filter(s=>s.manual_run_allowed && ['freeserp_search','brave_search','gdelt_search'].includes(s.retrieval_method)).map(s=>s.source_id)
+    }
+  } catch { scoutAgents.value=[] }
+}
 let initializedSources = false
 const hasApprovedSources = computed(() => sources.value.some(s => s.manual_run_allowed === true && selected.value.includes(s.source_id)))
 
@@ -108,6 +128,7 @@ const loadSources = async () => {
 onMounted(async () => {
   await load()
   await loadSources()
+  await loadScoutAgents()
   try { scoutStatus.value = await apiFetch('/api/v1/valentina/scout/status') } catch { /* optional status must not prevent existing feed use */ }
 })
 
@@ -118,10 +139,12 @@ const runError = e => ({
   'research quota unavailable': 'Достигнут дневной лимит или ещё не прошёл минимальный интервал. Повторите вручную позже.',
   'research run is not active': 'Запуск уже завершён или не выполняется. Обновите историю.',
   'research policy invalid': 'Проверьте утверждение и ограничения источников.',
+  'search agent unavailable': 'Выбранный разведчик недоступен. Проверьте настройки агента.',
+  'search agent requires an AI search index': 'Выберите разрешённый веб-индекс для агента.',
 }[e?.message] || 'Не удалось запустить исследование')
 
 const startRun = async () => {
-  if (loading.value || running.value || !hasApprovedSources.value) return
+  if (loading.value || running.value || !hasApprovedSources.value || (agentName.value && !hasAIIndex.value)) return
   running.value = true
   error.value = null
   notice.value = null
@@ -132,7 +155,7 @@ const startRun = async () => {
     const res = await apiFetch('/api/v1/valentina/research-runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ source_ids: approvedSourceIds, services: services.value, region: region.value, notes: 'Manual research run' })
+      body: JSON.stringify({ source_ids: approvedSourceIds, services: services.value, region: region.value, ...(agentName.value ? {agent_name:agentName.value} : {}), notes: 'Manual research run' })
     })
     if (res.error && res.status === 'blocked') {
       error.value = 'Исследование заблокировано: проверьте разрешения источников'

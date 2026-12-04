@@ -144,7 +144,11 @@ func (s *Server) executeManualResearch(ctx context.Context, run *domain.Research
 				continue
 			}
 			successCount++
-			searchNotes = append(searchNotes, src.Name+": "+result.Query+" ("+result.Model+")")
+			agentNote := ""
+			if result.Agent != "" {
+				agentNote = "; agent: " + result.Agent
+			}
+			searchNotes = append(searchNotes, src.Name+": "+result.Query+" ("+result.Model+agentNote+")")
 			continue
 		}
 		fetch := s.fetchSource
@@ -248,6 +252,9 @@ func (s *Server) executeManualResearch(ctx context.Context, run *domain.Research
 		if !hasSearch {
 			note = fmt.Sprintf("RSS/Atom manual pass: %d candidate items, %d previously observed; %d/%d feeds fetched", candidateCount, duplicateCount, successCount, len(sources))
 		}
+	}
+	if scope.Agent != nil {
+		note += "; requested scout: " + scope.Agent.Def.Name
 	}
 	if len(failures) > 0 {
 		note += "; issues: " + strings.Join(failures, "; ")

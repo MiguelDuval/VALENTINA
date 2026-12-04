@@ -110,7 +110,8 @@ export const NAV_ITEMS = NAV_GROUPS.flatMap(g => [...g.items])
 
 export const AI_DESTINATIONS = [
   { path: '/chat', title: 'Ассистент', description: 'Диалог с агентами и история работы.' },
-  { path: '/agents', title: 'Агенты', description: 'Роли, задания, модели и разрешения.' },
+  { path: '/agents/workbench', title: 'Рабочие агенты', description: 'Создание разведчиков, аудиторов, оценщиков и своих помощников. Запуск конкретных задач и история.' },
+  { path: '/agents', title: 'Расширенные настройки агентов', description: 'Все сохранённые агенты, индивидуальные модели, инструменты и диалоги.' },
   { path: '/models', title: 'Модели ИИ', description: 'NVIDIA NIM, локальные и другие поддерживаемые модели.' },
   { path: '/workflows', title: 'Автоматизация', description: 'Процессы, ручные запуски и история выполнения.' },
   { path: '/connections', title: 'Интеграции', description: 'Подключения к внешним сервисам.' },

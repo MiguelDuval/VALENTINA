@@ -41,7 +41,7 @@ func TestReadinessRoutes(t *testing.T) {
 	if r.Header().Get("X-Backup-SHA256") != fmt.Sprintf("%x", sha256.Sum256(r.Body.Bytes())) {
 		t.Fatal("hash differs")
 	}
-	for k, v := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Backup-Scope": "valentina-crm-only", "X-Backup-Schema-Version": "14", "Content-Disposition": `attachment; filename="VALENTINA-CRM.sqlite"`} {
+	for k, v := range map[string]string{"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Backup-Scope": "valentina-crm-only", "X-Backup-Schema-Version": "15", "Content-Disposition": `attachment; filename="VALENTINA-CRM.sqlite"`} {
 		if r.Header().Get(k) != v {
 			t.Fatal("header mismatch", k)
 		}

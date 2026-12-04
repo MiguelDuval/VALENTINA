@@ -7,6 +7,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { createServer } from 'node:net'
+import { createServer as createModelServer } from 'node:http'
 import assert from 'node:assert/strict'
 
 const [executable, webRoot] = process.argv.slice(2)
@@ -19,10 +20,31 @@ await new Promise(resolve => portProbe.listen(0, '127.0.0.1', resolve))
 const port = portProbe.address().port
 await new Promise(resolve => portProbe.close(resolve))
 const base = `http://127.0.0.1:${port}`
+// Isolated deterministic inference server. No real API key, network provider
+// or owner profile is used. It exercises the compiled runtime's native cache
+// and SSE parser, rather than mocking the browser API.
+const modelRequests=[]
+const modelServer=createModelServer(async(req,res)=>{
+  if(req.method==='POST' && req.url.endsWith('/chat/completions')){
+    let input=''
+    for await(const chunk of req) input+=chunk
+    const body=JSON.parse(input);modelRequests.push(body)
+    const result='Synthetic model recommendation (fixture only).'
+    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'})
+    res.write('data: '+JSON.stringify({choices:[{delta:{content:result}}]})+'\n\n')
+    res.write('data: '+JSON.stringify({choices:[{delta:{},finish_reason:'stop'}]})+'\n\n')
+    res.end('data: [DONE]\n\n')
+  }else if(req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'application/json'})
+    res.end(JSON.stringify({data:[{id:'synthetic-model',object:'model'}],models:[]}))
+  }else{res.writeHead(404);res.end()}
+})
+await new Promise(resolve=>modelServer.listen(0,'127.0.0.1',resolve))
+const modelEndpoint='http://127.0.0.1:'+modelServer.address().port+'/v1'
 await mkdir(join(profile, '.huginn'))
 await mkdir(join(profile, 'roaming'))
 await mkdir(join(profile, 'local'))
-await writeFile(join(profile, '.huginn/config.json'), JSON.stringify({version:13,web_ui:{enabled:true,port,auto_open:false,bind:'127.0.0.1'},scheduler_enabled:false,tools_enabled:false,git_stage_on_write:false,mcp_servers:[]}))
+await writeFile(join(profile, '.huginn/config.json'), JSON.stringify({version:13,reasoner_model:'synthetic-model',backend:{type:'external',provider:'custom',endpoint:modelEndpoint},web_ui:{enabled:true,port,auto_open:false,bind:'127.0.0.1'},scheduler_enabled:false,tools_enabled:false,git_stage_on_write:false,mcp_servers:[]}))
 const server = spawn(resolve(executable), ['-no-tray','serve','--foreground'], {
   cwd:profile, windowsHide:true, stdio:'ignore',
   env:{...process.env,USERPROFILE:profile,HOME:profile,HUGINN_HOME:profile,APPDATA:join(profile,'roaming'),LOCALAPPDATA:join(profile,'local'),NVIDIA_NIM_API_KEY:'',VALENTINA_INTAKE_HMAC_SECRET:''},
@@ -81,12 +103,68 @@ try {
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(x=>x.textContent.trim()==='Запустить исследование' && !x.disabled))
   console.log('VALENTINA_FIRST_SOURCE_BROWSER=PASS (empty registry, starter preview, custom form, approval, persistence, search enabled; no external fetch)')
   await page.getByRole('button',{name:'ИИ и автоматизация',exact:true}).click()
-  for (const route of ['/chat','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox']) {
+  for (const route of ['/chat','/agents/workbench','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox']) {
     assert.equal(await page.locator('a[href="#'+route+'"]').count(),1,'AI destination '+route)
   }
   await page.getByRole('button',{name:'Настройки',exact:true}).click()
   await page.getByRole('link',{name:/Резервная копия и лицензии/}).waitFor()
   console.log('VALENTINA_TASK_FIRST_BROWSER=PASS (nine business-first destinations, AI and settings hubs)')
+  // Native persisted profiles, not simulated business cards.
+  await page.getByRole('button',{name:'ИИ и автоматизация',exact:true}).click()
+  await page.locator('a[href="#/agents/workbench"]').click()
+  await page.getByRole('heading',{name:'Рабочие агенты',exact:true}).waitFor()
+  await page.locator('[data-test="create-agent"]').click()
+  await page.locator('[data-test="agent-label"]').fill('Synthetic-Scout')
+  await page.locator('[data-test="agent-model"]').fill('synthetic-model')
+  await page.locator('[data-test="agent-instructions"]').fill('Synthetic scope for fixture only.')
+  await page.locator('[data-test="save-agent"]').click()
+  await page.getByRole('status').filter({hasText:'Агент создан'}).waitFor()
+  const profile=(await api('/business-agents')).agents[0]
+  assert.equal(profile.role,'scout')
+  assert.equal(profile.model,'synthetic-model')
+  const nativeResponse=await fetch(base+'/api/v1/agents/'+encodeURIComponent(profile.name),{headers:{Authorization:'Bearer '+token}})
+  assert(nativeResponse.ok)
+  const native=await nativeResponse.json()
+  assert.equal(native.system_prompt,'Synthetic scope for fixture only.')
+  assert.equal((native.local_tools||[]).length,0)
+  assert.equal((native.toolbelt||[]).length,0)
+  assert.equal(native.memory_enabled,false)
+  assert.equal(Boolean(native.heartbeat_enabled),false)
+  await page.reload()
+  await page.locator('[data-test="agent-card-scout"]').waitFor()
+  await page.locator('[data-test="agent-card-scout"] a').filter({hasText:'Запустить поиск'}).click()
+  await page.getByRole('heading',{name:'Поиск заказов',exact:true}).waitFor()
+  await page.waitForFunction(()=>document.querySelector('select')?.value.startsWith('VALENTINA-Scout-'))
+  assert(await page.getByRole('button',{name:'Запустить исследование',exact:true}).isDisabled(),'scout cannot claim AI run with only RSS')
+  await page.goto(base+'/#/agents/workbench')
+  await page.locator('[data-test="create-agent"]').click()
+  await page.locator('input[value="custom"]').check()
+  await page.locator('[data-test="agent-label"]').fill('Synthetic-Analyst')
+  await page.locator('[data-test="agent-instructions"]').fill('Synthetic analysis only')
+  await page.locator('[data-test="save-agent"]').click()
+  await page.getByRole('status').filter({hasText:'Агент создан: Synthetic-Analyst'}).waitFor()
+  await page.locator('[data-test="agent-card-custom"] button').click()
+  await page.locator('[data-test="agent-task"]').fill('Synthetic task: draft a scope')
+  assert(await page.locator('[data-test="run-agent"]').isDisabled())
+  await page.locator('[data-test="task-confirm"]').check()
+  await page.locator('[data-test="run-agent"]').click()
+  await page.getByRole('status').filter({hasText:'Задача выполнена'}).waitFor()
+  const runs=await api('/business-agents/runs')
+  assert.equal(runs.runs.length,1)
+  assert.equal(runs.runs[0].result,'Synthetic model recommendation (fixture only).')
+  const call=modelRequests.find(r=>JSON.stringify(r.messages).includes('Synthetic task: draft a scope'))
+  assert(call,'real compiled executor must invoke the fixture model')
+  assert.equal(call.model,'synthetic-model')
+  assert.equal((call.tools||[]).length,0,'business execution must expose no model tools')
+  assert(JSON.stringify(call.messages).includes('Synthetic analysis only'))
+  await page.reload()
+  await page.getByText('Synthetic task: draft a scope',{exact:true}).waitFor()
+  for(const [method,path] of [['GET','/business-agents'],['POST','/business-agents'],['POST','/business-agents/run'],['GET','/business-agents/runs']]){
+    const unauth=await fetch(base+'/api/v1/valentina'+path,{method,headers:{'Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{})})
+    assert.equal(unauth.status,401,'new agent route requires local auth')
+  }
+  console.log('VALENTINA_BUSINESS_AGENT_BROWSER=PASS (native profile creation/readback, no tool grants, reload, named scout selection, deterministic-source guard, custom task via local SSE model, consent, persisted task history, auth)')
+
   // Isolated browser acceptance: real persisted company, duplicate rejection,
   // multi-page data, wheel scrolling and reachability in a laptop-sized viewport.
   await page.setViewportSize({width:1366,height:650})
@@ -225,6 +303,7 @@ try {
   console.log('VALENTINA_PROJECT_BROWSER=PASS (lead link, create, status, two-line cents/VAT, approve, revise, metadata, reload, original lead, no page errors)')
 } finally {
   await browser?.close()
+  modelServer.closeAllConnections();await new Promise(resolve=>modelServer.close(resolve))
   if(server.exitCode===null) { server.kill(); await new Promise(resolve=>server.once('exit',resolve)) }
   // Only the unique synthetic profile created by mkdtemp above is removed.
   await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200})

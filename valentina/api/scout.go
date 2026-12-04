@@ -38,7 +38,10 @@ var (
 	errScoutParse      = errors.New("search provider response invalid")
 )
 
-type scoutScope struct{ Services, Region string }
+type scoutScope struct {
+	Services, Region string
+	Agent            *businessAgentExecution
+}
 
 func normalizeScoutScope(services, region string) (scoutScope, error) {
 	services = strings.TrimSpace(services)
@@ -56,7 +59,7 @@ func normalizeScoutScope(services, region string) (scoutScope, error) {
 	default:
 		return scoutScope{}, errors.New("invalid region")
 	}
-	return scoutScope{services, region}, nil
+	return scoutScope{Services: services, Region: region}, nil
 }
 
 func searchEndpoint(method string) string {
@@ -131,18 +134,6 @@ func scoutSafeError(err error) string {
 // action, evidence, approval or new source. Only deterministic code talks to the
 // fixed registered search endpoints. No tools or source text are sent to it.
 func planScoutQuery(ctx context.Context, scope scoutScope, method string) (string, string, error) {
-	c, e := config.Load()
-	if e != nil || c.ReasonerModel == "" {
-		return "", "", errScoutModel
-	}
-	provider := c.Backend.Provider
-	if provider == "" {
-		provider = c.Backend.Type
-	}
-	b, e := backend.NewFromConfig(provider, c.Backend.Endpoint, c.Backend.APIKey, c.ReasonerModel)
-	if e != nil {
-		return "", "", errScoutModel
-	}
 	modelCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	region := map[string]string{"valencia": "Valencia province, Spain", "comunitat": "Comunitat Valenciana, Spain", "spain": "Spain"}[scope.Region]
@@ -153,16 +144,40 @@ func planScoutQuery(ctx context.Context, scope scoutScope, method string) (strin
 	if method == "brave_search" || method == "freeserp_search" {
 		instructions += " This is general web search; target actual requests for contractors or quotes, public subcontracting calls or planned works, not listings of competing service providers. Use concise natural search terms."
 	}
-	req := backend.ChatRequest{Model: c.ReasonerModel, Messages: []backend.Message{{Role: "system", Content: instructions}, {Role: "user", Content: "Services: " + scope.Services + "\nRegion: " + region}}}
-	resp, e := b.ChatCompletion(modelCtx, req)
-	if e != nil || resp == nil || len(resp.ToolCalls) > 0 {
+	messages := []backend.Message{{Role: "system", Content: instructions}, {Role: "user", Content: "Services: " + scope.Services + "\nRegion: " + region}}
+	var resp *backend.ChatResponse
+	var model string
+	var e error
+	if scope.Agent != nil {
+		model = scope.Agent.Def.Model
+		// Native agent instructions are operator data and cannot change the
+		// fixed JSON query contract, tool visibility or the approved source.
+		messages[0].Content += "\nOperator-defined specialist objective (subject to the above constraints):\n" + scope.Agent.Def.SystemPrompt
+		resp, e = scope.Agent.Complete(modelCtx, messages)
+	} else {
+		c, err := config.Load()
+		if err != nil || c.ReasonerModel == "" {
+			return "", "", errScoutModel
+		}
+		provider := c.Backend.Provider
+		if provider == "" {
+			provider = c.Backend.Type
+		}
+		b, err := backend.NewFromConfig(provider, c.Backend.Endpoint, c.Backend.APIKey, c.ReasonerModel)
+		if err != nil {
+			return "", "", errScoutModel
+		}
+		model = c.ReasonerModel
+		resp, e = b.ChatCompletion(modelCtx, backend.ChatRequest{Model: model, Messages: messages})
+	}
+	if e != nil || resp == nil || len(resp.ToolCalls) > 0 || len(resp.ParseErrors) > 0 || resp.DoneReason == "tool_calls" {
 		return "", "", errScoutModel
 	}
 	query, e := decodeScoutQuery(resp.Content)
 	if e != nil {
 		return "", "", errScoutModel
 	}
-	return query, c.ReasonerModel, nil
+	return query, model, nil
 }
 func decodeScoutQuery(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
@@ -196,6 +211,7 @@ type scoutHit struct {
 	Tender                         bool
 }
 type scoutResult struct {
+	Agent                 string
 	Hits                  []scoutHit
 	Query, Model, Locator string
 	ObservedAt            time.Time
@@ -227,6 +243,9 @@ func searchApprovedProvider(ctx context.Context, src *domain.Source, scope scout
 		result.Model = "structured TED filter"
 	} else {
 		result.Query, result.Model, e = planScoutQuery(ctx, scope, method)
+		if scope.Agent != nil {
+			result.Agent = scope.Agent.Def.Name
+		}
 		if e != nil {
 			return result, e
 		}
@@ -514,6 +533,9 @@ func (s *Server) persistScoutHits(ctx context.Context, src *domain.Source, resul
 			{FieldPath: "search_model", Value: result.Model, ExtractionMethod: method, EvidenceLocator: &locator},
 			{FieldPath: "provider", Value: src.Publisher, ExtractionMethod: method, EvidenceLocator: &locator},
 			{FieldPath: "linked_url", Value: h.URL, ExtractionMethod: method, EvidenceLocator: &locator},
+		}
+		if result.Agent != "" {
+			facts = append(facts, domain.EvidenceFact{FieldPath: "search_agent", Value: result.Agent, ExtractionMethod: method, EvidenceLocator: &locator})
 		}
 		if h.Indexed != "" {
 			facts = append(facts, domain.EvidenceFact{FieldPath: "index_observed_date", Value: h.Indexed, ExtractionMethod: method, EvidenceLocator: &locator})

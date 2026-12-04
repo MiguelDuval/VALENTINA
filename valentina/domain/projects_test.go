@@ -87,7 +87,7 @@ func TestProjectMigrationFromHistoricSchemas(t *testing.T) {
 				t.Fatal(err)
 			}
 			var version, count int
-			if err = s.db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&version); err != nil || version != 14 {
+			if err = s.db.QueryRow("SELECT MAX(version) FROM schema_migrations").Scan(&version); err != nil || version != 15 {
 				t.Fatal(version, err)
 			}
 			if err = s.db.QueryRow("SELECT COUNT(*) FROM review_decisions WHERE decision_id='synthetic-old'").Scan(&count); err != nil || count != 1 {

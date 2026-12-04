@@ -214,6 +214,7 @@ var migrations = []migration{
 	{version: 13, stmt: `
 		ALTER TABLE idempotency_keys ADD COLUMN payload_sha256 TEXT;`},
 	{version: 14, stmt: projectSchema},
+	{version: 15, stmt: businessAgentRunSchema},
 }
 
 // companiesTable is the CREATE TABLE statement for the companies table.

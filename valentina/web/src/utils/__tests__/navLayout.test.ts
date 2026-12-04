@@ -7,7 +7,7 @@ describe('VALENTINA navigation contract', () => {
     expect(new Set(NAV_ITEMS.map(x => x.path)).size).toBe(9)
   })
   it('retains the AI and diagnostics functions without a separate root menu entry for each', () => {
-    expect(AI_DESTINATIONS.map(x => x.path)).toEqual(['/chat','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox'])
+    expect(AI_DESTINATIONS.map(x => x.path)).toEqual(['/chat','/agents/workbench','/agents','/models','/workflows','/connections','/skills/installed','/memory','/inbox'])
     expect(SUPPORT_DESTINATIONS.map(x => x.path)).toEqual(['/settings/local','/about','/logs','/stats'])
     for (const item of AI_DESTINATIONS) expect(railSectionFromPath(item.path)).toBe('ai')
     for (const item of SUPPORT_DESTINATIONS) expect(railSectionFromPath(item.path)).toBe('settings')

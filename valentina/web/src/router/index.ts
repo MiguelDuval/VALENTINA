@@ -2,6 +2,7 @@
 import OverviewView from '../views/OverviewView.vue'
 import ChatView from '../views/ChatView.vue'
 import AgentsView from '../views/AgentsView.vue'
+import BusinessAgentsView from '../views/BusinessAgentsView.vue'
 import ModelsView from '../views/ModelsView.vue'
 import ConnectionsView from '../views/ConnectionsView.vue'
 import SettingsView from '../views/SettingsView.vue'
@@ -29,6 +30,7 @@ export default createRouter({
     { path: '/overview', component: OverviewView },
     { path: '/chat/:sessionId?', component: ChatView, props: true },
     { path: '/space/:spaceId', component: ChatView, props: true },
+    { path: '/agents/workbench', component: BusinessAgentsView },
     { path: '/agents/:agentName?', component: AgentsView, props: true },
     { path: '/models/:provider?', component: ModelsView, props: true },
     { path: '/connections', component: ConnectionsView },
