@@ -3,7 +3,16 @@
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Входящие заявки</h1>
       <p class="valentina-page-subtitle">Клиентские запросы, поступившие через каналы связи бизнеса</p>
-      <a href="#/valentina/leads/channels" class="valentina-btn" data-test="inbound-channels-link" style="display:inline-flex;margin-top:12px">Источники входящих заявок →</a>
+      <section class="valentina-channel-banner" aria-label="Каналы входящих заявок">
+        <div>
+          <h2>Каналы связи с клиентами</h2>
+          <p>Подключайте Telegram, электронную почту и сайты. Управляйте источниками и запускайте опрос.</p>
+        </div>
+        <RouterLink to="/valentina/leads/channels" class="valentina-channel-cta" data-test="inbound-channels-link">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="10"/></svg>
+          Настроить источники <span aria-hidden="true">→</span>
+        </RouterLink>
+      </section>
       <p v-if="channelFilter" class="valentina-page-subtitle" style="margin-top:8px">Показаны заявки выбранного канала. <a href="#/valentina/leads" class="valentina-source-link">Все каналы</a></p>
     </div>
     <div v-if="selectedLead" class="valentina-lead-detail">
@@ -341,6 +350,14 @@ onMounted(async () => { await Promise.all([load(), loadCompanies()]) })
 .valentina-page { width: 100%; height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; box-sizing: border-box; overflow-wrap: anywhere;  padding: 24px; max-width: 1000px; margin: 0 auto; }
 .valentina-pagination-top { margin: 0 0 0 auto !important; gap: 8px; }
 .valentina-page-header { margin-bottom: 24px; }
+.valentina-channel-banner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-top:16px; padding:16px 18px; border:1px solid #2a5b59; border-radius:10px; background:#141f29; color:#e8f0f5; }
+.valentina-channel-banner > div { flex:1 1 270px; min-width:0; }
+.valentina-channel-banner h2 { font-size:15px; font-weight:650; margin:0 0 5px; }
+.valentina-channel-banner p { font-size:13px; line-height:1.5; color:#b5c5d0; margin:0; }
+.valentina-channel-cta { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:10px 16px; border:1px solid #49d6c2; border-radius:8px; background:#49d6c2; color:#071511; font-size:14px; font-weight:700; text-decoration:none; flex-shrink:0; }
+.valentina-channel-cta:hover { background:#80ead9; border-color:#80ead9; color:#071511; }
+.valentina-channel-cta:focus-visible { outline:2px solid #e8f0f5; outline-offset:3px; }
+@media (max-width:640px) { .valentina-channel-cta { flex:1 1 100%; } }
 .valentina-page-title { font-size: 24px; font-weight: 600; margin: 0 0 8px 0; color: var(--valentina-text); }
 .valentina-page-subtitle { font-size: 14px; color: var(--valentina-muted); margin: 0; }
 
@@ -395,7 +412,7 @@ onMounted(async () => { await Promise.all([load(), loadCompanies()]) })
 .valentina-form-field label { font-size: 13px; color: var(--valentina-muted); font-weight: 500; }
 .valentina-form-field input[type="text"],.valentina-form-field select { padding: 8px 12px; border: 1px solid var(--valentina-border); border-radius: 6px; background: var(--valentina-bg); color: var(--valentina-text); font-size: 14px; }
 .valentina-form-field input[type="checkbox"] { margin: 4px 0; width: 16px; height: 16px; }
-.valentina-btn { padding: 10px 18px; border: 1px solid var(--valentina-border); border-radius: 6px; background: var(--valentina-accent); color: #001a14; font-weight: 600; cursor: pointer; font-size: 14px; }
+.valentina-btn { padding: 10px 18px; border: 1px solid var(--valentina-border, #2a3a47); border-radius: 6px; background: var(--valentina-accent, #49d6c2); color: #001a14; font-weight: 600; cursor: pointer; font-size: 14px; }
 .valentina-btn:disabled { opacity: .6; cursor: not-allowed; }
 .valentina-btn-primary { background: var(--valentina-blue); color: #ffffff; }
 .valentina-btn-success { background: var(--valentina-green); color: #001a14; }

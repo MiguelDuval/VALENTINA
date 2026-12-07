@@ -299,9 +299,28 @@ try {
   const download=await downloadPromise
   assert.equal(download.suggestedFilename(),'VALENTINA-CRM.sqlite')
   await page.getByRole('status').filter({hasText:'Копия подготовлена'}).waitFor()
-  // New December workflow: real HTTP + SQLite + Chrome, synthetic data only.
-  await page.goto(base+'/#/valentina/leads/channels')
+  // Enter the connector hub via the actual leads-page CTA, not a deep link.
+  await page.goto(base+'/#/valentina/leads')
+  const sourcesCTA=page.locator('[data-test="inbound-channels-link"]')
+  await sourcesCTA.waitFor({state:'visible'})
+  const colors=await sourcesCTA.evaluate(el=>{
+    const style=getComputedStyle(el)
+    const luminance=color=>{
+      const channels=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4})
+      return channels[0]*0.2126+channels[1]*0.7152+channels[2]*0.0722
+    }
+    const a=luminance(style.color),b=luminance(style.backgroundColor)
+    return {bg:style.backgroundColor,ratio:(Math.max(a,b)+0.05)/(Math.min(a,b)+0.05),height:el.getBoundingClientRect().height}
+  })
+  assert.notEqual(colors.bg,'rgba(0, 0, 0, 0)')
+  assert(colors.ratio>=4.5 && colors.height>=44,'source settings CTA must have readable contrast and a sufficient target')
+  await sourcesCTA.click()
   await page.getByRole('heading',{name:'Источники входящих заявок',exact:true}).waitFor()
+  await page.locator('[data-test="back-to-leads"]').click()
+  await sourcesCTA.waitFor()
+  await sourcesCTA.click()
+  await page.locator('[data-test="add-channel"]').waitFor()
+  console.log('VALENTINA_INBOUND_NAVIGATION=PASS (visible contrast, click, return, reopen)')
   await page.locator('[data-test="add-channel"]').click()
   await page.locator('[data-test="channel-kind"]').selectOption('instagram')
   await page.locator('[data-test="channel-name"]').fill('Synthetic inbound account')
@@ -332,13 +351,13 @@ try {
   // Native connector setup through compiled UI/API, without real credentials,
   // keychain writes, outbound connections or access to the owner's profile.
   await page.goto(base+'/#/valentina/leads/channels')
-  for(const [kind,mode,name,account,endpoint] of [
-    ['telegram','telegram_bot','Synthetic bot','@fixture_inquiries_bot',''],
-    ['email','imap_poll','Synthetic mail','inquiries@example.invalid','imap.example.invalid'],
-    ['website','json_poll','Synthetic site','example.invalid','https://example.invalid/inquiries']
+  for(const [kind,mode,name,account,endpoint,button] of [
+    ['telegram','telegram_bot','Synthetic bot','@fixture_inquiries_bot','','Подключить Telegram'],
+    ['email','imap_poll','Synthetic mail','inquiries@example.invalid','imap.example.invalid','Подключить почту'],
+    ['website','json_poll','Synthetic site','example.invalid','https://example.invalid/inquiries','Подключить сайт']
   ]){
-    await page.locator('[data-test="add-channel"]').click()
-    await page.locator('[data-test="channel-kind"]').selectOption(kind)
+    await page.getByRole('button',{name:button,exact:true}).click()
+    assert.equal(await page.locator('[data-test="channel-kind"]').inputValue(),kind)
     assert.equal(await page.locator('[data-test="channel-mode"]').inputValue(),mode)
     await page.locator('[data-test="channel-name"]').fill(name)
     await page.locator('[data-test="channel-account"]').fill(account)

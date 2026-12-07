@@ -1,13 +1,13 @@
 <template>
   <main class="ops-page">
     <header class="ops-head">
-      <div><a class="ops-link" href="#/valentina/leads">← Входящие заявки</a><h1>Источники входящих заявок</h1><p>Единый приёмщик обращений из принадлежащих вам каналов. Каждая страница, сайт и почтовый ящик — отдельное подключение.</p></div>
+      <div><RouterLink class="ops-link" to="/valentina/leads" data-test="back-to-leads">← Входящие заявки</RouterLink><h1>Источники входящих заявок</h1><p>Единый приёмщик обращений из принадлежащих вам каналов. Каждая страница, сайт и почтовый ящик — отдельное подключение.</p></div>
       <button class="ops-primary" data-test="add-channel" type="button" :disabled="busy || loading || creating" @click="openCreate()">+ Добавить канал</button>
     </header>
     <p v-if="error" class="ops-error" role="alert">{{ error }}</p><p v-if="notice" class="ops-notice" role="status">{{ notice }}</p>
     <div class="ops-metrics">
       <div><small>Каналов</small><strong>{{ channels.length }}</strong></div>
-      <div><small>Разрешено</small><strong>{{ channels.filter(c=>c.enabled).length }}</strong></div>
+      <div><small>Разрешено (не равно подключено)</small><strong>{{ channels.filter(c=>c.enabled).length }}</strong></div>
       <div><small>Принято заявок</small><strong>{{ channels.reduce((n,c)=>n+c.received_count,0) }}</strong></div>
       <div><small>Опрос</small><strong style="font-size:16px">Вручную</strong><small>Нет фонового расписания</small></div>
     </div>
@@ -34,9 +34,9 @@
     <section v-if="!creating && !loading" class="ops-panel">
       <div class="ops-row"><h2>Подключения</h2><small>Каждый аккаунт — отдельный канал</small></div>
       <div class="ops-grid">
-        <article class="ops-item"><span class="ops-tag ops-ok">Bot API</span><h3>Telegram</h3><p class="ops-muted">Личные сообщения отдельному боту. Нужен токен; история аккаунта не читается.</p><button class="ops-button" type="button" :disabled="busy" @click="openCreate('telegram')">Подключить Telegram</button></article>
-        <article class="ops-item"><span class="ops-tag ops-ok">IMAP TLS</span><h3>Электронная почта</h3><p class="ops-muted">Чтение входящих из выделенного ящика без отметки «прочитано».</p><button class="ops-button" type="button" :disabled="busy" @click="openCreate('email')">Подключить почту</button></article>
-        <article class="ops-item"><span class="ops-tag">HTTPS / HMAC</span><h3>Сайт и формы</h3><p class="ops-muted">Опрос защищённого API вашего сайта или приём через доверенный локальный мост.</p><button class="ops-button" type="button" :disabled="busy" @click="openCreate('website')">Подключить сайт</button></article>
+        <article class="ops-item"><span class="ops-tag">Bot API · доступен для настройки</span><h3>Telegram</h3><p class="ops-muted">Личные сообщения отдельному боту. Нужен токен; история аккаунта не читается.</p><button class="ops-primary" type="button" :disabled="busy" @click="openCreate('telegram')">Подключить Telegram</button></article>
+        <article class="ops-item"><span class="ops-tag">IMAP TLS · доступен для настройки</span><h3>Электронная почта</h3><p class="ops-muted">Чтение входящих из выделенного ящика без отметки «прочитано».</p><button class="ops-primary" type="button" :disabled="busy" @click="openCreate('email')">Подключить почту</button></article>
+        <article class="ops-item"><span class="ops-tag">HTTPS / HMAC</span><h3>Сайт и формы</h3><p class="ops-muted">Опрос защищённого API вашего сайта или приём через доверенный локальный мост.</p><button class="ops-primary" type="button" :disabled="busy" @click="openCreate('website')">Подключить сайт</button></article>
         <article class="ops-item"><span class="ops-tag ops-warn">Прямой API в разработке</span><h3>Facebook · Instagram · WhatsApp</h3><p class="ops-muted">Пока доступны только JSON-импорт, внешний адаптер и подписанный приём. Нет имитации подключения.</p><div class="ops-actions"><button v-for="k in futureKinds" :key="k" class="ops-button" type="button" :disabled="busy" @click="openCreate(k)">{{ kindLabel(k) }}</button></div></article>
       </div>
     </section>
@@ -178,3 +178,18 @@ async function pollSelected(){
 onMounted(load)
 </script>
 <style scoped src="./operations.css"></style>
+<style scoped>
+/* The pinned shell exposes Tailwind palette classes, not CSS custom properties.
+   Keep the same palette in these scoped form controls. */
+.ops-page {
+  --valentina-text:#e8f0f5;
+  --valentina-muted:#9aaab7;
+  --valentina-border:#2a3a47;
+  --valentina-bg:#0a1016;
+  --valentina-surface:#141f29;
+  --valentina-blue:#82aaff;
+  --valentina-red:#ff7e88;
+}
+.ops-primary { background:#49d6c2; border-color:#49d6c2; color:#071511; }
+.ops-primary:not(:disabled):hover { background:#80ead9; }
+</style>
