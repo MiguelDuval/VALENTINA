@@ -299,6 +299,44 @@ try {
   const download=await downloadPromise
   assert.equal(download.suggestedFilename(),'VALENTINA-CRM.sqlite')
   await page.getByRole('status').filter({hasText:'Копия подготовлена'}).waitFor()
+  // New December workflow: real HTTP + SQLite + Chrome, synthetic data only.
+  await page.goto(base+'/#/valentina/leads/channels')
+  await page.getByRole('heading',{name:'Источники входящих заявок',exact:true}).waitFor()
+  await page.locator('[data-test="add-channel"]').click()
+  await page.locator('[data-test="channel-kind"]').selectOption('instagram')
+  await page.locator('[data-test="channel-name"]').fill('Synthetic inbound account')
+  await page.locator('[data-test="channel-account"]').fill('fixture-account')
+  assert(await page.locator('[data-test="channel-save"]').isDisabled())
+  await page.locator('[data-test="channel-confirm"]').check()
+  await page.locator('[data-test="channel-save"]').click()
+  const card=page.locator('[data-test="channel-card"]').filter({hasText:'Synthetic inbound account'})
+  await card.getByText('На паузе',{exact:true}).waitFor()
+  await card.getByRole('button',{name:'Разрешить',exact:true}).click()
+  await card.getByText('Разрешён',{exact:true}).waitFor()
+  const envelope={events:[{external_id:'browser-fixture-001',request_summary:'Synthetic inbound repair request'}]}
+  for(const [created,duplicates] of [[1,0],[0,1]]){
+    await card.getByRole('button',{name:'Импортировать',exact:true}).click()
+    await page.locator('[data-test="import-text"]').fill(JSON.stringify(envelope))
+    await page.locator('[data-test="import-confirm"]').check()
+    await page.locator('[data-test="import-submit"]').click()
+    await page.getByRole('status').filter({hasText:'Новых: '+created+'; дубликатов: '+duplicates}).waitFor()
+  }
+  await page.reload()
+  await card.getByText('Synthetic inbound account',{exact:true}).waitFor()
+  const channel=(await api('/inbound-channels')).channels.find(c=>c.account==='fixture-account')
+  assert.equal(channel.received_count,1)
+  await card.getByRole('link',{name:'Заявки канала →'}).click()
+  await page.locator('.valentina-lead-card').filter({hasText:'Synthetic inbound repair request'}).waitFor()
+  assert.equal(await page.locator('.valentina-lead-card').count(),1)
+  assert.equal((await api('/leads?channel_id='+channel.channel_id)).leads.length,1)
+  await page.goto(base+'/#/valentina/research/pipeline')
+  await page.getByRole('heading',{name:'Рабочая цепочка заказов',exact:true}).waitFor()
+  assert(await page.locator('[data-test="pipeline-run"]').isDisabled())
+  assert.equal((await api('/pipeline-runs')).runs.length,0)
+  for(const path of ['/pipeline-runs','/inbound-channels']){
+    assert.equal((await fetch(base+'/api/v1/valentina'+path)).status,401)
+  }
+  console.log('VALENTINA_CHANNEL_PIPELINE_BROWSER=PASS (channel setup, enable, import, durable duplicate prevention, reload, filter, pipeline page, auth)')
   assert.deepEqual(pageErrors,[],'no browser JavaScript errors')
   console.log('VALENTINA_PROJECT_BROWSER=PASS (lead link, create, status, two-line cents/VAT, approve, revise, metadata, reload, original lead, no page errors)')
 } finally {

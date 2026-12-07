@@ -5,6 +5,7 @@
         <RouterLink class="agent-link" to="/ai">← ИИ и автоматизация</RouterLink>
         <h1>Рабочие агенты</h1>
         <p>Создавайте специализированных помощников, назначайте задания и проверяйте результаты.</p>
+        <RouterLink class="agent-link" to="/valentina/research/pipeline">Запустить цепочку разведки, аудита и оценки →</RouterLink>
       </div>
       <button class="primary" data-test="create-agent" type="button" @click="openCreate()" :disabled="busy || loading || creating">+ Создать агента</button>
     </header>

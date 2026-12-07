@@ -41,6 +41,7 @@ var (
 type scoutScope struct {
 	Services, Region string
 	Agent            *businessAgentExecution
+	CreatedIDs       *[]string
 }
 
 func normalizeScoutScope(services, region string) (scoutScope, error) {
@@ -495,7 +496,7 @@ func boundedText(s string, n int) string {
 	return s
 }
 
-func (s *Server) persistScoutHits(ctx context.Context, src *domain.Source, result scoutResult) (int, int, error) {
+func (s *Server) persistScoutHits(ctx context.Context, src *domain.Source, result scoutResult, created ...*[]string) (int, int, error) {
 	n, d := 0, 0
 	for _, h := range result.Hits {
 		if ctx.Err() != nil {
@@ -563,6 +564,9 @@ func (s *Server) persistScoutHits(ctx context.Context, src *domain.Source, resul
 		}
 		if e = s.store.CreateOpportunity(ctx, opp); e != nil {
 			return n, d, e
+		}
+		if len(created) > 0 && created[0] != nil {
+			*created[0] = append(*created[0], opp.OpportunityID)
 		}
 	}
 	return n, d, nil

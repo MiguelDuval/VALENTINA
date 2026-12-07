@@ -470,3 +470,23 @@ func TestConcurrencyReleaseBodyOnce(t *testing.T) {
 		t.Fatalf("expected one release, got %d", calls)
 	}
 }
+
+func TestExactSourceDisablesAllRedirects(t *testing.T) {
+	r := makeTestRegistry()
+	p := r.Get("allowed-src")
+	p.BaseURL = "https://example.com/api/exact"
+	p.ExactURL = true
+	p.RejectRedirects = true
+	if e := r.Register(p); e != nil {
+		t.Fatal(e)
+	}
+	g := NewPolicyGateway(r)
+	for _, u := range []string{"https://example.com/api/other", "https://example.com/api/exact?x=1", "https://example.com/api/exact/child"} {
+		if d := g.Evaluate(p.SourceID, u); d.Allowed {
+			t.Fatal("exact scope widened", u)
+		}
+	}
+	if d := g.EvaluateRedirect(p.SourceID, p.BaseURL, p.BaseURL); d.Allowed {
+		t.Fatal("exact source redirected")
+	}
+}

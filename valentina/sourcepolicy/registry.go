@@ -37,6 +37,8 @@ const (
 // SourceProfile is the registry entry for one approved source.
 // It defines what may be fetched, how often, and under what conditions.
 type SourceProfile struct {
+	ExactURL                bool           `json:"exact_url,omitempty"`
+	RejectRedirects         bool           `json:"reject_redirects,omitempty"`
 	SourceID                string         `json:"source_id"`
 	Name                    string         `json:"name"`
 	Publisher               string         `json:"publisher"`

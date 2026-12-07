@@ -16,6 +16,8 @@ import MemoryView from '../views/MemoryView.vue'
 import OpportunitiesView from '../views/OpportunitiesView.vue'
 import OpportunityDetailView from '../views/OpportunityDetailView.vue'
 import LeadsView from '../views/LeadsView.vue'
+import InboundChannelsView from '../views/InboundChannelsView.vue'
+import PipelineView from '../views/PipelineView.vue'
 import CompaniesView from '../views/CompaniesView.vue'
 import SourcesView from '../views/SourcesView.vue'
 import ResearchView from '../views/ResearchView.vue'
@@ -50,9 +52,11 @@ export default createRouter({
     { path: '/valentina/opportunities/:id', component: OpportunityDetailView },
     { path: '/valentina/opportunities', component: OpportunitiesView },
     { path: '/valentina/leads', component: LeadsView },
+    { path: '/valentina/leads/channels', component: InboundChannelsView },
     { path: '/valentina/companies', component: CompaniesView },
     { path: '/valentina/sources', component: SourcesView },
     { path: '/valentina/research', component: ResearchView },
+    { path: '/valentina/research/pipeline', component: PipelineView },
     { path: '/valentina/projects/:id?', component: ProjectsView },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

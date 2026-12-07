@@ -76,6 +76,7 @@
         <div class="valentina-agent-actions">
           <RouterLink class="valentina-source-link" :to="{path:'/agents/workbench',query:{opportunity:opportunity.opportunity_id,role:'auditor'}}">Аудит доказательств →</RouterLink>
           <RouterLink class="valentina-source-link" :to="{path:'/agents/workbench',query:{opportunity:opportunity.opportunity_id,role:'assessor'}}">Оценить соответствие →</RouterLink>
+          <RouterLink class="valentina-source-link" :to="{path:'/valentina/research/pipeline',query:{opportunity:opportunity.opportunity_id}}">Первоисточник, аудит и оценка →</RouterLink>
         </div>
       </section>
       <section v-if="opportunity.fit_assessment" class="valentina-panel">

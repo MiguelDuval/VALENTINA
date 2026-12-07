@@ -77,6 +77,9 @@ func (g *PolicyGateway) Evaluate(sourceID, rawURL string) *FetchDecision {
 		}
 	}
 
+	if profile.ExactURL && rawURL != profile.BaseURL {
+		return &FetchDecision{Allowed: false, SourceID: sourceID, Reason: "exact URL required", InternalReason: "exact URL mismatch"}
+	}
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return &FetchDecision{
@@ -279,6 +282,11 @@ func (g *PolicyGateway) Evaluate(sourceID, rawURL string) *FetchDecision {
 // Every redirect hop must independently pass scheme/host/path/SSRF checks.
 // Redirects to a different host than the original are always rejected.
 func (g *PolicyGateway) EvaluateRedirect(sourceID, fromURL, redirectURL string) *FetchDecision {
+	if g.registry != nil {
+		if p := g.registry.Get(sourceID); p != nil && p.RejectRedirects {
+			return &FetchDecision{Allowed: false, SourceID: sourceID, Reason: "redirect not allowed", InternalReason: "exact source disables redirects"}
+		}
+	}
 	fromParsed, err := url.Parse(fromURL)
 	if err != nil {
 		return &FetchDecision{
@@ -582,7 +590,7 @@ func NewValidatedHTTPClient(g *PolicyGateway, sourceID string, profile *SourcePr
 			Transport: &policyRoundTripper{gateway: g, sourceID: sourceID, base: base},
 			Timeout:   timeout,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) == 0 || len(via) >= 5 {
+				if profile.RejectRedirects || len(via) == 0 || len(via) >= 5 {
 					return http.ErrUseLastResponse
 				}
 				from := via[len(via)-1].URL.String()

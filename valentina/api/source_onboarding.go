@@ -25,6 +25,32 @@ func prepareSourceRegistration(src *domain.Source) error {
 	if endpoint := searchEndpoint(method); endpoint != "" {
 		return prepareSearchSource(src, method, endpoint)
 	}
+	if method == "publisher_page" {
+		if src.SourceType != "html" || src.AuthenticationRequired || src.CredentialReference != nil {
+			return errors.New("publisher page must be public HTML")
+		}
+		u, e := publicSourceURL(strings.TrimSpace(src.BaseURL))
+		if e != nil || u.Path == "" || strings.ContainsAny(u.Path, "\\\\%") || u.RawPath != "" || path.Clean(u.Path) != strings.TrimSuffix(u.Path, "/") && u.Path != "/" {
+			return errors.New("exact unambiguous HTTPS publisher URL required")
+		}
+		if src.TermsURL == nil {
+			return errors.New("source terms URL required")
+		}
+		terms := strings.TrimSpace(*src.TermsURL)
+		if _, e = publicSourceURL(terms); e != nil {
+			return errors.New("valid HTTPS source terms URL required")
+		}
+		src.TermsURL = &terms
+		src.BaseURL = u.String()
+		src.AllowedHosts = []string{strings.ToLower(u.Hostname())}
+		src.AllowedPathPrefixes = []string{path.Clean(u.Path)}
+		src.RetrievalMethod = method
+		src.AllowedFields = []string{"title", "original_text", "linked_url"}
+		src.ProhibitedFields = []string{"credentials", "private_data"}
+		daily := 4
+		src.RateLimits = domain.SourceRateLimits{MinimumIntervalSeconds: 900, MaxParallelRequests: 1, DailyRequestLimit: &daily, TimeoutSeconds: 30, MaxResponseBytes: 512 * 1024}
+		return nil
+	}
 	if method != "rss" && method != "atom" {
 		if src.SourceType == "" || method == "" || src.BaseURL == "" {
 			return errors.New("source type, retrieval method and URL required")

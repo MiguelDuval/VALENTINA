@@ -215,6 +215,7 @@ var migrations = []migration{
 		ALTER TABLE idempotency_keys ADD COLUMN payload_sha256 TEXT;`},
 	{version: 14, stmt: projectSchema},
 	{version: 15, stmt: businessAgentRunSchema},
+	{version: 16, stmt: inboundChannelSchema + pipelineSchema},
 }
 
 // companiesTable is the CREATE TABLE statement for the companies table.
@@ -269,6 +270,14 @@ func NewStore(ctx context.Context, dbPath string) (*Store, error) {
 	if err := s.recoverResearchRuns(ctx); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("recover research: %w", err)
+	}
+	if err := s.recoverChannelPolls(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("recover inbound polls: %w", err)
+	}
+	if err := s.recoverPipelineRuns(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("recover pipelines: %w", err)
 	}
 	return s, nil
 }
@@ -1443,7 +1452,7 @@ func (s *Store) ListOpportunities(ctx context.Context, status string, limit, off
 }
 
 // ListInboundLeads returns inbound leads with optional status filter and pagination.
-func (s *Store) ListInboundLeads(ctx context.Context, status string, limit, offset int) ([]*InboundLead, error) {
+func (s *Store) ListInboundLeads(ctx context.Context, status string, limit, offset int, channelIDs ...string) ([]*InboundLead, error) {
 	query := `SELECT lead_id, received_at, inbound_channel, channel_message_ref,
 		request_summary, original_content, requested_services,
 		municipality, province, autonomous_community, country_code, location_text,
@@ -1454,9 +1463,17 @@ func (s *Store) ListInboundLeads(ctx context.Context, status string, limit, offs
 		missing_information, duplicate_group_id, status, privacy_notice, privacy_notice_version, consent_at, retention_state
 		FROM inbound_leads`
 	var args []interface{}
+	conditions := make([]string, 0, 2)
 	if status != "" {
-		query += ` WHERE status = ?`
+		conditions = append(conditions, "status = ?")
 		args = append(args, status)
+	}
+	if len(channelIDs) > 0 && channelIDs[0] != "" {
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM inbound_channel_events e WHERE e.lead_id=inbound_leads.lead_id AND e.channel_id=?)")
+		args = append(args, channelIDs[0])
+	}
+	if len(conditions) > 0 {
+		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
 	query += ` ORDER BY received_at DESC, lead_id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)

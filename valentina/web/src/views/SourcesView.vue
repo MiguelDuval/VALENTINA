@@ -37,10 +37,10 @@
       <label class="field">Название <input v-model.trim="form.name" required maxlength="200" data-test="source-name" placeholder="Например, закупки и ремонт" /></label>
       <label class="field">Издатель <input v-model.trim="form.publisher" required maxlength="200" data-test="source-publisher" placeholder="Организация или площадка" /></label>
       <label class="field">Адрес источника (HTTPS) <input v-model.trim="form.base_url" :readonly="isSearch(form.source_type)" type="url" required data-test="source-url" placeholder="https://example.com/feed.xml" /></label>
-      <label class="field">Формат <select v-model="form.source_type" :disabled="isSearch(form.source_type)" data-test="source-type"><option value="rss">RSS</option><option value="atom">Atom</option><option value="ted_search" v-if="isSearch(form.source_type)">TED API</option><option value="gdelt_search" v-if="isSearch(form.source_type)">GDELT News</option><option value="freeserp_search" v-if="isSearch(form.source_type)">FreeSerp Web Search</option><option value="brave_search" v-if="isSearch(form.source_type)">Brave Web Search</option></select></label>
+      <label class="field">Формат <select v-model="form.source_type" :disabled="isSearch(form.source_type)" data-test="source-type"><option value="rss">RSS</option><option value="atom">Atom</option><option value="publisher_page">Точный первоисточник (HTML/текст)</option><option value="ted_search" v-if="isSearch(form.source_type)">TED API</option><option value="gdelt_search" v-if="isSearch(form.source_type)">GDELT News</option><option value="freeserp_search" v-if="isSearch(form.source_type)">FreeSerp Web Search</option><option value="brave_search" v-if="isSearch(form.source_type)">Brave Web Search</option></select></label>
       <label class="field">Условия использования / документация источника <input v-model.trim="form.terms_url" type="url" required data-test="source-terms" placeholder="https://example.com/terms" /></label>
       <a v-if="safeURL(form.terms_url)" :href="safeURL(form.terms_url)" target="_blank" rel="noopener noreferrer" class="text-valentina-accent">Открыть условия в новой вкладке ↗</a>
-      <p class="hint">Не вводите пароли и токены в адреса. Доступ ограничивается доменом и путём ленты. Интервал 15 минут, 4 попытки в сутки, таймаут 30 секунд; один запрос одновременно.</p>
+      <p class="hint">Не вводите пароли и токены в адреса. Для первоисточника разрешается только точный URL без перенаправлений, публичный HTML/текст до 512 КБ. Интервал 15 минут, 4 попытки в сутки, таймаут 30 секунд; один запрос одновременно.</p>
       <label class="flex items-start gap-2"><input v-model="form.reviewed" type="checkbox" data-test="source-reviewed" /> <span>Я проверил условия доступа и разрешаю получать публичные результаты из этого источника в указанных пределах.</span></label>
       <label v-if="form.reviewed" class="field">Основание разрешения <input v-model.trim="form.reason" required maxlength="500" data-test="source-reason" placeholder="Например, разрешённая публичная RSS-лента" /></label>
       <div class="flex flex-wrap gap-2">
@@ -55,11 +55,12 @@
         <h2 class="heading">{{ s.name }}</h2>
         <div class="flex flex-wrap gap-2 mt-2">
           <span class="tag">{{ typeLabel(s.retrieval_method || s.source_type) }}</span>
-          <span class="tag" :class="s.manual_run_allowed ? 'text-valentina-accent' : 'text-amber-400'">{{ approvalLabel(s.approval_status) }}</span>
+          <span class="tag" :class="(s.manual_run_allowed || s.verification_allowed) ? 'text-valentina-accent' : 'text-amber-400'">{{ approvalLabel(s.approval_status) }}</span>
           <span class="hint break-all">{{ s.base_url }}</span>
         </div>
         <p class="hint mt-1">{{ s.publisher }}</p>
-        <p v-if="!s.manual_run_allowed" class="hint mt-2">{{ s.manual_run_reason || 'Запуск не разрешён сервером' }}</p>
+        <p v-if="s.verification_allowed" class="mt-2 text-sm text-valentina-accent">Разрешён только для проверки точного URL в рабочей цепочке.</p>
+        <p v-else-if="!s.manual_run_allowed" class="hint mt-2">{{ s.manual_run_reason || 'Запуск не разрешён сервером' }}</p>
         <p v-else class="mt-2 text-sm text-valentina-accent">Разрешён для ручного поиска: <a href="#/valentina/research" class="underline">перейти к поиску</a>. Кандидаты требуют ручной проверки.</p>
         <p v-if="s.approval_reason" class="hint mt-2">Основание решения: {{ s.approval_reason }}</p>
         <div class="hint mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -70,7 +71,7 @@
           <span v-if="s.rate_limits">Таймаут: {{ s.rate_limits.timeout_seconds }}с</span>
         </div>
         <div class="flex flex-wrap gap-2 mt-3">
-          <button v-if="s.approval_status !== 'blocked' && !s.manual_run_allowed" type="button" class="btn primary" :disabled="busy" @click="openReview(s)">Проверить условия и разрешить</button>
+          <button v-if="s.approval_status !== 'blocked' && !s.manual_run_allowed && !s.verification_allowed" type="button" class="btn primary" :disabled="busy" @click="openReview(s)">Проверить условия и разрешить</button>
           <button v-if="s.approval_status === 'approved'" type="button" class="btn" @click="pauseSource(s.source_id)" :disabled="busy">Пауза</button>
           <button type="button" class="btn" @click="testSource(s.source_id)" :disabled="busy || !s.manual_run_allowed">Проверить разрешение</button>
         </div>
@@ -119,7 +120,7 @@ const catalog = [
   { id: 'freeserp-source', title: 'FreeSerp — поиск по интернету', description: 'Публичный веб-индекс без ключа. ИИ подбирает запрос; результаты требуют проверки первоисточника.', button: 'Подключить FreeSerp', profile:{name:'FreeSerp — веб-поиск',publisher:'FreeSerp',base_url:'https://freeserp.ai/api.php',terms_url:'https://freeserp.ai/docs.php',source_type:'freeserp_search',reason:'Публичный API для агентов; ограниченные запросы с атрибуцией.'} },
   { id: 'brave-source', title: 'Brave — поиск по интернету', description: 'ИИ сам выбирает поисковый запрос, включая поиск по площадкам и объявлениям. Требуется отдельный API-ключ.', button:'Подключить Brave', profile:{name:'Brave Search — открытый веб-поиск',publisher:'Brave Search',base_url:'https://api.search.brave.com/res/v1/web/search',terms_url:'https://brave.com/search/api/',source_type:'brave_search',reason:'Разрешённый поисковый API; условия аккаунта проверены оператором.'} },
 ]
-const typeLabel = type => ({ted_search:'TED API',gdelt_search:'GDELT News',brave_search:'Brave Web Search',freeserp_search:'FreeSerp Web Search',rss:'RSS',atom:'Atom'}[type] || type)
+const typeLabel = type => ({ted_search:'TED API',gdelt_search:'GDELT News',brave_search:'Brave Web Search',freeserp_search:'FreeSerp Web Search',rss:'RSS',atom:'Atom',publisher_page:'Точный первоисточник'}[type] || type)
 const isSearch = type => ['ted_search','gdelt_search','brave_search','freeserp_search'].includes(type)
 const showBraveKey = ref(false)
 const braveKey = ref('')
@@ -174,7 +175,7 @@ const createSource = async () => {
     error.value = 'Заполните название, издателя, HTTPS-адреса и основание разрешения.'
     return
   }
-  if (sources.value.some(s => s.base_url === f.base_url)) {
+  if (sources.value.some(s => s.base_url === f.base_url && s.retrieval_method === f.source_type)) {
     error.value = 'Этот адрес уже есть в реестре. Проверьте существующий источник ниже.'
     return
   }
@@ -185,7 +186,7 @@ const createSource = async () => {
   try {
     const result = await post(root, {
       name: f.name, publisher: f.publisher, base_url: f.base_url, terms_url: f.terms_url,
-      source_type: isSearch(f.source_type) ? 'official_api' : f.source_type, retrieval_method: f.source_type, approval_status: 'pending_review',
+      source_type: isSearch(f.source_type) ? 'official_api' : f.source_type==='publisher_page' ? 'html' : f.source_type, retrieval_method: f.source_type, approval_status: 'pending_review',
       rate_limits: { minimum_interval_seconds: 900, max_parallel_requests: 1, daily_request_limit: 4, timeout_seconds: 30, max_response_bytes: isSearch(f.source_type) ? 8388608 : 16777216 },
     })
     if (!result?.source_id) throw new Error('Missing source ID')
@@ -250,7 +251,15 @@ const testSource = async id => {
   } catch { error.value = 'Источник не прошёл проверку разрешения' }
   finally { busy.value = false }
 }
-onMounted(load)
+onMounted(async()=>{
+  await load()
+  const requested=new URLSearchParams(window.location.hash.split('?')[1]||'').get('publisher_url')
+  if(requested && safeURL(requested)){
+    const existing=sources.value.find(s=>s.base_url===requested&&s.retrieval_method==='publisher_page')
+    if(existing){if(!existing.verification_allowed && existing.approval_status!=='blocked')openReview(existing)}
+    else{openForm();form.value.source_type='publisher_page';form.value.base_url=requested;form.value.publisher=new URL(requested).hostname;form.value.name='Проверка — '+form.value.publisher}
+  }
+})
 </script>
 
 <style scoped>

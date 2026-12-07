@@ -3,6 +3,7 @@
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Поиск заказов</h1>
       <p class="valentina-page-subtitle">Поисковый разведчик: ИИ планирует запросы, подключённые источники возвращают наблюдения, CRM хранит результаты.</p>
+      <a href="#/valentina/research/pipeline" class="scout-link" data-test="pipeline-link" style="display:inline-block;margin-top:10px">Рабочая цепочка: поиск → первоисточник → аудит → оценка</a>
     </div>
 
     <section class="scout-settings">

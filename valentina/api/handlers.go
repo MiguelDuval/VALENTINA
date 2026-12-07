@@ -32,6 +32,10 @@ type Server struct {
 	businessAgents    businessAgentServices
 	businessCreateMu  sync.Mutex
 	businessRunMu     sync.Mutex
+	inboundPollMu     sync.Mutex
+	inboundCredential func(string) (string, error)
+	inboundFetcher    func(context.Context, *domain.InboundChannel, string) ([]normalizedLeadEvent, error)
+	publisherFetcher  func(context.Context, *domain.Source) (string, string, error)
 	researchMu        sync.Mutex
 	backupMu          sync.Mutex
 	activeResearch    map[string]context.CancelFunc
@@ -228,6 +232,12 @@ func (s *Server) Routes() map[string]http.HandlerFunc {
 		"GET /api/v1/valentina/geography":                  s.handleGetGeography,
 		"GET /api/v1/valentina/scout/status":               s.handleScoutStatus,
 	}
+	for pattern, handler := range s.inboundChannelRoutes() {
+		routes[pattern] = handler
+	}
+	for pattern, handler := range s.pipelineRoutes() {
+		routes[pattern] = handler
+	}
 	for pattern, handler := range s.businessAgentRoutes() {
 		routes[pattern] = handler
 	}
@@ -305,7 +315,12 @@ func (s *Server) handleListLeads(w http.ResponseWriter, r *http.Request) {
 	if offset > 100000 {
 		offset = 100000
 	}
-	leads, err := s.store.ListInboundLeads(r.Context(), status, limit+1, offset)
+	channelID := r.URL.Query().Get("channel_id")
+	if channelID != "" && !channelIDRE.MatchString(channelID) {
+		writeError(w, 400, "invalid channel id")
+		return
+	}
+	leads, err := s.store.ListInboundLeads(r.Context(), status, limit+1, offset, channelID)
 	if err != nil {
 		writeDomainError(w, err)
 		return
@@ -393,13 +408,14 @@ func (s *Server) handleListSources(w http.ResponseWriter, r *http.Request) {
 	}
 	type sourceView struct {
 		*domain.Source
-		ManualRunAllowed bool   `json:"manual_run_allowed"`
-		ManualRunReason  string `json:"manual_run_reason"`
+		ManualRunAllowed    bool   `json:"manual_run_allowed"`
+		ManualRunReason     string `json:"manual_run_reason"`
+		VerificationAllowed bool   `json:"verification_allowed"`
 	}
 	views := make([]sourceView, 0, len(sources))
 	for _, src := range sources {
 		reason := sourceRunReason(src)
-		views = append(views, sourceView{src, reason == "", reason})
+		views = append(views, sourceView{src, reason == "", reason, publisherRunnable(src)})
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{"sources": views, "count": len(views)})
 }
@@ -579,13 +595,30 @@ func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request)
 		}
 		scope.Agent = execution
 	}
+	run, err := s.performResearch(r.Context(), selected, scope)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrResearchBusy):
+			writeError(w, 409, "research source busy")
+		case errors.Is(err, domain.ErrResearchQuota):
+			writeError(w, 429, "research quota unavailable")
+		case errors.Is(err, domain.ErrResearchPolicy):
+			writeError(w, 400, "research policy invalid")
+		default:
+			writeError(w, 503, "research admission or finalization unavailable")
+		}
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]interface{}{"run": run})
+}
+
+func (s *Server) performResearch(ctx context.Context, selected []*domain.Source, scope scoutScope) (*domain.ResearchRun, error) {
 	ids := make([]string, 0, len(selected))
 	for _, src := range selected {
 		ids = append(ids, src.SourceID)
 	}
-	runCtx, stop := context.WithCancel(r.Context())
+	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	// SQLite owns admission; this mutex owns cancellation registration and finalization.
 	s.researchMu.Lock()
 	run, err := s.store.AdmitResearchRun(runCtx, ids, s.researchNow())
 	if err == nil {
@@ -593,17 +626,7 @@ func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request)
 	}
 	s.researchMu.Unlock()
 	if err != nil {
-		switch {
-		case errors.Is(err, domain.ErrResearchBusy):
-			writeError(w, http.StatusConflict, "research source busy")
-		case errors.Is(err, domain.ErrResearchQuota):
-			writeError(w, http.StatusTooManyRequests, "research quota unavailable")
-		case errors.Is(err, domain.ErrResearchPolicy):
-			writeError(w, http.StatusBadRequest, "research policy invalid")
-		default:
-			writeError(w, http.StatusServiceUnavailable, "research admission unavailable")
-		}
-		return
+		return nil, err
 	}
 	note, runErr := s.executeManualResearch(runCtx, run, selected, scope)
 	s.researchMu.Lock()
@@ -617,21 +640,12 @@ func (s *Server) handleCreateResearchRun(w http.ResponseWriter, r *http.Request)
 		status = "failed"
 		note += "; research interrupted or cancelled; manual retry required"
 	}
-	// Disconnects must not prevent terminal persistence. Bounded, no retries.
-	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancelPersist()
-	if err := s.store.UpdateResearchRun(persistCtx, run.RunID, status,
-		run.CandidateCount, run.VerifiedCount, run.DuplicateCount, run.AcceptedCount,
-		run.RejectedCount, note); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "research finalization unavailable")
-		return
+	if err = s.store.UpdateResearchRun(persistCtx, run.RunID, status, run.CandidateCount, run.VerifiedCount, run.DuplicateCount, run.AcceptedCount, run.RejectedCount, note); err != nil {
+		return run, err
 	}
-	run, err = s.store.GetResearchRun(persistCtx, run.RunID)
-	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "research result unavailable")
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]interface{}{"run": run})
+	return s.store.GetResearchRun(persistCtx, run.RunID)
 }
 
 // handleListSourceEvidence returns only evidence records referenced by the supplied IDs.
@@ -704,6 +718,7 @@ func parseInt(s string, def int) int {
 
 // intakeRequest is the validated payload for the secure inbound intake endpoint.
 type intakeRequest struct {
+	ChannelID            string   `json:"channel_id,omitempty"`
 	RequestSummary       string   `json:"request_summary"`
 	InboundChannel       string   `json:"inbound_channel"`
 	RequestedServices    []string `json:"requested_services,omitempty"`
@@ -887,7 +902,26 @@ func (s *Server) handleIntakeLead(w http.ResponseWriter, r *http.Request) {
 	// The original HMAC-authenticated bytes are the idempotency identity.
 	// This persists only a digest, not a second copy of the contact payload.
 	digest := sha256.Sum256(body)
-	duplicate, leadID, err := s.store.CreateInboundLeadIdempotent(r.Context(), lead, req.IdempotencyKey, hex.EncodeToString(digest[:]))
+	var duplicate bool
+	var leadID string
+	if req.ChannelID != "" {
+		if r.Header.Get("X-Valentina-Signature-Version") != "v2" {
+			writeError(w, http.StatusUnauthorized, "registered channels require v2 signature")
+			return
+		}
+		results, e := s.store.ImportChannelLeads(r.Context(), req.ChannelID, "signed_push", req.InboundChannel, []domain.ChannelLeadEvent{{ExternalID: strings.TrimSpace(req.IdempotencyKey), Digest: hex.EncodeToString(digest[:]), Lead: lead}})
+		err = e
+		if e == nil {
+			duplicate = results[0].Duplicate
+			leadID = results[0].LeadID
+		}
+		if errors.Is(e, domain.ErrChannelUnavailable) {
+			writeError(w, http.StatusConflict, "inbound channel unavailable")
+			return
+		}
+	} else {
+		duplicate, leadID, err = s.store.CreateInboundLeadIdempotent(r.Context(), lead, req.IdempotencyKey, hex.EncodeToString(digest[:]))
+	}
 	if errors.Is(err, domain.ErrIdempotencyConflict) {
 		writeError(w, http.StatusConflict, "idempotency key was already used for a different payload")
 		return

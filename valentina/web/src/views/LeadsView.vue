@@ -3,6 +3,8 @@
     <div class="valentina-page-header">
       <h1 class="valentina-page-title">Входящие заявки</h1>
       <p class="valentina-page-subtitle">Клиентские запросы, поступившие через каналы связи бизнеса</p>
+      <a href="#/valentina/leads/channels" class="valentina-btn" data-test="inbound-channels-link" style="display:inline-flex;margin-top:12px">Источники входящих заявок →</a>
+      <p v-if="channelFilter" class="valentina-page-subtitle" style="margin-top:8px">Показаны заявки выбранного канала. <a href="#/valentina/leads" class="valentina-source-link">Все каналы</a></p>
     </div>
     <div v-if="selectedLead" class="valentina-lead-detail">
       <div class="valentina-detail-header">
@@ -157,6 +159,7 @@ const leads = ref([])
 const selectedLead = ref(null)
 const linkedProject = ref(null)
 const route = useRoute()
+const channelFilter = computed(()=>typeof route?.query?.channel_id==="string" ? route.query.channel_id : "")
 const detailLoading = ref(false)
 const detailError = ref(null)
 
@@ -227,7 +230,7 @@ const load = async () => {
   loading.value = true
   error.value = null
   try {
-    const res = await apiFetch('/api/v1/valentina/leads?limit=' + PAGE_SIZE + '&offset=' + offset.value + (filterStatus.value ? '&status=' + encodeURIComponent(filterStatus.value) : ''))
+    const res = await apiFetch('/api/v1/valentina/leads?limit=' + PAGE_SIZE + '&offset=' + offset.value + (filterStatus.value ? '&status=' + encodeURIComponent(filterStatus.value) : '') + (channelFilter.value ? '&channel_id='+encodeURIComponent(channelFilter.value) : ''))
     leads.value = res.leads || []
     hasMore.value = Boolean(res.has_more)
   } catch (e) {
@@ -279,6 +282,7 @@ const selectLead = async (leadID) => {
 }
 
 watch(() => route?.query?.lead, (id) => { if (typeof id === 'string') selectLead(id) }, { immediate: true })
+watch(channelFilter,()=>{selectedLead.value=null;offset.value=0;load()})
 
 const changeStatus = async (newStatus) => {
   if (!selectedLead.value || detailLoading.value || !canTransition(newStatus)) return

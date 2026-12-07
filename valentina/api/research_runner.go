@@ -46,6 +46,9 @@ func sourceRunReason(src *domain.Source) string {
 	if endpoint := searchEndpoint(method); endpoint != "" {
 		return searchSourceReason(src, endpoint)
 	}
+	if method == "publisher_page" {
+		return "Только для проверки точного первоисточника, не для общего поиска"
+	}
 	if method != "rss" && method != "atom" {
 		return "Для этого источника ещё нет поддерживаемого адаптера"
 	}
@@ -136,7 +139,7 @@ func (s *Server) executeManualResearch(ctx context.Context, run *domain.Research
 				failures = append(failures, src.Name+": "+scoutSafeError(err))
 				continue
 			}
-			n, d, saveErr := s.persistScoutHits(ctx, src, result)
+			n, d, saveErr := s.persistScoutHits(ctx, src, result, scope.CreatedIDs)
 			candidateCount += n
 			duplicateCount += d
 			if saveErr != nil {
@@ -230,6 +233,9 @@ func (s *Server) executeManualResearch(ctx context.Context, run *domain.Research
 			if err := s.store.CreateOpportunity(ctx, opportunity); err != nil {
 				failures = append(failures, src.SourceID+": candidate persistence failed")
 				break
+			}
+			if scope.CreatedIDs != nil {
+				*scope.CreatedIDs = append(*scope.CreatedIDs, opportunity.OpportunityID)
 			}
 		}
 	}

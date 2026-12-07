@@ -192,7 +192,7 @@ try {
     $backupPath = Join-Path $root 'synthetic-crm-backup.sqlite'
     $backupResponse = Invoke-WebRequest -Uri ($base + '/api/v1/valentina/backup') -Headers $script:crmHeaders -OutFile $backupPath -PassThru -TimeoutSec 40
     Require-Result ((Get-FileHash $backupPath).Hash.ToLowerInvariant() -eq [string]$backupResponse.Headers['X-Backup-SHA256']) 'CRM backup bytes match SHA256'
-    Require-Result ([string]$backupResponse.Headers['Cache-Control'] -eq 'no-store' -and [string]$backupResponse.Headers['X-Backup-Schema-Version'] -eq '15') 'CRM backup safety headers'
+    Require-Result ([string]$backupResponse.Headers['Cache-Control'] -eq 'no-store' -and [string]$backupResponse.Headers['X-Backup-Schema-Version'] -eq '16') 'CRM backup safety headers'
     Require-ProjectAuth $authRoutes[0..5]
     # The managed OS TCP inventory does not require CIM privileges. Fail closed
     # if the actual listening endpoint cannot be inspected or is not loopback.
