@@ -329,6 +329,35 @@ try {
   await page.locator('.valentina-lead-card').filter({hasText:'Synthetic inbound repair request'}).waitFor()
   assert.equal(await page.locator('.valentina-lead-card').count(),1)
   assert.equal((await api('/leads?channel_id='+channel.channel_id)).leads.length,1)
+  // Native connector setup through compiled UI/API, without real credentials,
+  // keychain writes, outbound connections or access to the owner's profile.
+  await page.goto(base+'/#/valentina/leads/channels')
+  for(const [kind,mode,name,account,endpoint] of [
+    ['telegram','telegram_bot','Synthetic bot','@fixture_inquiries_bot',''],
+    ['email','imap_poll','Synthetic mail','inquiries@example.invalid','imap.example.invalid'],
+    ['website','json_poll','Synthetic site','example.invalid','https://example.invalid/inquiries']
+  ]){
+    await page.locator('[data-test="add-channel"]').click()
+    await page.locator('[data-test="channel-kind"]').selectOption(kind)
+    assert.equal(await page.locator('[data-test="channel-mode"]').inputValue(),mode)
+    await page.locator('[data-test="channel-name"]').fill(name)
+    await page.locator('[data-test="channel-account"]').fill(account)
+    if(endpoint) await page.locator('[data-test="channel-endpoint"]').fill(endpoint)
+    await page.locator('[data-test="channel-confirm"]').check()
+    await page.locator('[data-test="channel-save"]').click()
+    const native=page.locator('[data-test="channel-card"]').filter({hasText:name})
+    await native.getByText('На паузе',{exact:true}).waitFor()
+    assert(await native.getByRole('button',{name:'Разрешить',exact:true}).isDisabled())
+    assert.equal(await native.locator('[data-test="channel-token"]').getAttribute('type'),'password')
+    const persisted=(await api('/inbound-channels')).channels.find(c=>c.account===account)
+    assert.equal(persisted.mode,mode)
+    assert.equal(persisted.enabled,false)
+    assert.equal(persisted.credential_configured,false)
+  }
+  await page.reload()
+  await page.getByRole('heading',{name:'Synthetic mail',exact:true}).waitFor()
+  assert.equal((await api('/inbound-channels')).channels.length,4)
+  console.log('VALENTINA_NATIVE_CHANNEL_SETUP_BROWSER=PASS (Telegram/IMAP/website creation, pause, credential gate, reload; no live account)')
   await page.goto(base+'/#/valentina/research/pipeline')
   await page.getByRole('heading',{name:'Рабочая цепочка заказов',exact:true}).waitFor()
   assert(await page.locator('[data-test="pipeline-run"]').isDisabled())

@@ -131,7 +131,8 @@ try {
         $destViews = Join-Path $copy "web\src\views"
         New-Item -ItemType Directory -Path $destViews -Force | Out-Null
         Copy-TrackedTree "valentina/web/src/views" $destViews
-        Write-Host "CRM sources copied successfully." -ForegroundColor Green
+        & (Join-Path $Repo "scripts/add-inbound-dependencies.ps1") -Source $copy -DependencyLock (Join-Path $Repo "valentina/deps/inbound") -Scratch (Join-Path $tmp "inbound-deps")
+        Write-Host "CRM sources and locked inbound dependencies copied successfully." -ForegroundColor Green
         $destShims = Join-Path $copy "web\src\shims-vue.d.ts"
         $sourceShims = Join-Path $Repo "valentina\web\src\shims-vue.d.ts"
         New-Item -ItemType Directory -Path (Split-Path $destShims) -Force | Out-Null

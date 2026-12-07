@@ -67,7 +67,7 @@ func (s *Server) resolveChannelToken(id string) (string, error) {
 func (s *Server) viewChannel(c *domain.InboundChannel) channelView {
 	// Only presence, never the secret or its reference, leaves the server.
 	has := false
-	if c.Mode == "json_poll" && channelIDRE.MatchString(c.ID) {
+	if isPollMode(c.Mode) && channelIDRE.MatchString(c.ID) {
 		v, e := s.resolveChannelToken(c.ID)
 		has = e == nil && v != ""
 	}
@@ -104,18 +104,34 @@ func (s *Server) handleCreateChannel(w http.ResponseWriter, r *http.Request) {
 	b.Name = strings.TrimSpace(b.Name)
 	b.Account = strings.TrimSpace(b.Account)
 	b.Endpoint = strings.TrimSpace(b.Endpoint)
-	if !b.Confirm || !channelKinds[b.Kind] || b.Name == "" || b.Account == "" || !safeChannelText(b.Name, 100) || !safeChannelText(b.Account, 240) || (b.Mode != "manual_import" && b.Mode != "signed_push" && b.Mode != "json_poll") {
+	if !b.Confirm || !channelKinds[b.Kind] || b.Name == "" || b.Account == "" || !safeChannelText(b.Name, 100) || !safeChannelText(b.Account, 240) || (b.Mode != "manual_import" && b.Mode != "signed_push" && !isPollMode(b.Mode)) {
 		writeError(w, 400, "channel configuration and ownership confirmation required")
 		return
 	}
-	if b.Mode == "json_poll" {
+	switch b.Mode {
+	case "json_poll":
 		if _, e := channelEndpoint(b.Endpoint); e != nil {
 			writeError(w, 400, "invalid poll endpoint")
 			return
 		}
-	} else if b.Endpoint != "" {
-		writeError(w, 400, "endpoint only allowed for polling")
-		return
+	case "imap_poll":
+		b.Endpoint = strings.ToLower(b.Endpoint)
+		if b.Kind != "email" || !validIMAPHost(b.Endpoint) || !validMailboxAccount(b.Account) {
+			writeError(w, 400, "valid IMAP hostname and mailbox required")
+			return
+		}
+	case "telegram_bot":
+		account := strings.TrimPrefix(b.Account, "@")
+		if b.Kind != "telegram" || b.Endpoint != "" || !botAccountRE.MatchString(account) {
+			writeError(w, 400, "valid Telegram bot username required")
+			return
+		}
+		b.Account = "@" + strings.ToLower(account)
+	default:
+		if b.Endpoint != "" {
+			writeError(w, 400, "endpoint only allowed for polling")
+			return
+		}
 	}
 	c := &domain.InboundChannel{Name: b.Name, Kind: b.Kind, Account: b.Account, Mode: b.Mode, Endpoint: b.Endpoint, Enabled: false}
 	if e := s.store.CreateInboundChannel(r.Context(), c); e != nil {
@@ -144,7 +160,7 @@ func (s *Server) handleChannelSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "inbound channel unavailable")
 		return
 	}
-	if b.Enabled && c.Mode == "json_poll" && !s.viewChannel(c).CredentialConfigured {
+	if b.Enabled && isPollMode(c.Mode) && !s.viewChannel(c).CredentialConfigured {
 		writeError(w, 409, "poll credential required")
 		return
 	}
@@ -168,13 +184,22 @@ func (s *Server) handleChannelCredential(w http.ResponseWriter, r *http.Request)
 	var b struct {
 		Token string `json:"token"`
 	}
-	if !channelIDRE.MatchString(id) || withJSON(r, &b) != nil || len(b.Token) < 8 || len(b.Token) > 4096 || strings.IndexFunc(b.Token, unicode.IsSpace) >= 0 || strings.IndexFunc(b.Token, unicode.IsControl) >= 0 {
-		writeError(w, 400, "invalid adapter credential")
+	if !channelIDRE.MatchString(id) || withJSON(r, &b) != nil {
+		writeError(w, 400, "invalid channel credential")
 		return
 	}
+	if !s.inboundPollMu.TryLock() {
+		writeError(w, 409, "another channel poll is active")
+		return
+	}
+	defer s.inboundPollMu.Unlock()
 	c, e := s.store.GetInboundChannel(r.Context(), id)
-	if e != nil || c.Mode != "json_poll" || c.Enabled {
+	if e != nil || !isPollMode(c.Mode) || c.Enabled {
 		writeError(w, 409, "pause the polling channel before changing its credential")
+		return
+	}
+	if !validNativeCredential(c.Mode, b.Token) {
+		writeError(w, 400, "invalid channel credential")
 		return
 	}
 	if _, e = secrets.Store(channelSlot(id), b.Token); e != nil {
@@ -246,6 +271,9 @@ func normalizeChannelEvents(events []normalizedLeadEvent) ([]domain.ChannelLeadE
 	return out, nil
 }
 func respondChannelImport(w http.ResponseWriter, results []domain.ChannelLeadResult, e error) {
+	respondChannelImportMetadata(w, results, e, 0, "")
+}
+func respondChannelImportMetadata(w http.ResponseWriter, results []domain.ChannelLeadResult, e error, skipped int, warning string) {
 	if e != nil {
 		switch {
 		case errors.Is(e, domain.ErrIdempotencyConflict):
@@ -265,7 +293,7 @@ func respondChannelImport(w http.ResponseWriter, results []domain.ChannelLeadRes
 			n++
 		}
 	}
-	writeJSON(w, 200, map[string]any{"created": n, "duplicates": d, "results": results})
+	writeJSON(w, 200, map[string]any{"created": n, "duplicates": d, "results": results, "skipped": skipped, "warning": warning})
 }
 func (s *Server) handleChannelImport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -347,7 +375,7 @@ func (s *Server) handleChannelPoll(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.inboundPollMu.Unlock()
 	c, e := s.store.GetInboundChannel(r.Context(), id)
-	if e != nil || !c.Enabled || c.Mode != "json_poll" {
+	if e != nil || !c.Enabled || !isPollMode(c.Mode) {
 		writeError(w, 409, "inbound channel unavailable")
 		return
 	}
@@ -372,23 +400,50 @@ func (s *Server) handleChannelPoll(w http.ResponseWriter, r *http.Request) {
 	}()
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
-	fetch := s.inboundFetcher
-	if fetch == nil {
-		fetch = fetchChannelEvents
+	var batch nativePollBatch
+	switch c.Mode {
+	case "json_poll":
+		fetch := s.inboundFetcher
+		if fetch == nil {
+			fetch = fetchChannelEvents
+		}
+		batch.events, e = fetch(ctx, c, token)
+	case "telegram_bot", "imap_poll":
+		if s.nativeInboundFetcher != nil {
+			batch, e = s.nativeInboundFetcher(ctx, c, token)
+		} else if c.Mode == "telegram_bot" {
+			batch, e = telegramBatch(ctx, telegramHTTPClient(), c, token)
+		} else {
+			batch, e = s.fetchIMAP(ctx, c, token)
+		}
 	}
-	raw, e := fetch(ctx, c, token)
 	if e != nil {
-		writeError(w, 502, "channel adapter unavailable or invalid response")
+		// Native provider error strings may contain credentials or server text.
+		// Return only fixed, reviewed diagnostics.
+		switch c.Mode {
+		case "telegram_bot":
+			writeError(w, 502, "Telegram poll failed; check bot token, username and exclusive Bot API access")
+		case "imap_poll":
+			writeError(w, 502, "IMAP poll failed; check mailbox, host, app password and IMAP access")
+		default:
+			writeError(w, 502, "channel adapter unavailable or invalid response")
+		}
 		return
 	}
-	events, e := normalizeChannelEvents(raw)
+	events, e := normalizeChannelEvents(batch.events)
 	if e != nil {
 		writeError(w, 502, "invalid adapter event batch")
 		return
 	}
-	results, e := s.store.ImportChannelLeads(ctx, id, "json_poll", "", events)
+	results, e := s.store.ImportChannelLeadsWithCursor(ctx, id, c.Mode, "", events, batch.imapCursor)
 	if e == nil {
+		if batch.acknowledge != nil {
+			if err := batch.acknowledge(ctx); err != nil {
+				respondChannelImportMetadata(w, results, nil, batch.skipped, "telegram_ack_failed")
+				return
+			}
+		}
 		status = "completed"
 	}
-	respondChannelImport(w, results, e)
+	respondChannelImportMetadata(w, results, e, batch.skipped, batch.warning)
 }

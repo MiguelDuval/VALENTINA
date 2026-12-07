@@ -25,22 +25,23 @@ import (
 
 // Server wraps a domain.Store and provides HTTP handlers for VALENTINA API.
 type Server struct {
-	store             *domain.Store
-	log               *slog.Logger
-	fetchSource       func(context.Context, *domain.Source) (*sourceadapter.FetchResult, error)
-	searchSource      func(context.Context, *domain.Source, scoutScope) (scoutResult, error)
-	businessAgents    businessAgentServices
-	businessCreateMu  sync.Mutex
-	businessRunMu     sync.Mutex
-	inboundPollMu     sync.Mutex
-	inboundCredential func(string) (string, error)
-	inboundFetcher    func(context.Context, *domain.InboundChannel, string) ([]normalizedLeadEvent, error)
-	publisherFetcher  func(context.Context, *domain.Source) (string, string, error)
-	researchMu        sync.Mutex
-	backupMu          sync.Mutex
-	activeResearch    map[string]context.CancelFunc
-	researchNow       func() time.Time
-	allowLegacyIntake bool
+	store                *domain.Store
+	log                  *slog.Logger
+	fetchSource          func(context.Context, *domain.Source) (*sourceadapter.FetchResult, error)
+	searchSource         func(context.Context, *domain.Source, scoutScope) (scoutResult, error)
+	businessAgents       businessAgentServices
+	businessCreateMu     sync.Mutex
+	businessRunMu        sync.Mutex
+	inboundPollMu        sync.Mutex
+	inboundCredential    func(string) (string, error)
+	inboundFetcher       func(context.Context, *domain.InboundChannel, string) ([]normalizedLeadEvent, error)
+	nativeInboundFetcher func(context.Context, *domain.InboundChannel, string) (nativePollBatch, error)
+	publisherFetcher     func(context.Context, *domain.Source) (string, string, error)
+	researchMu           sync.Mutex
+	backupMu             sync.Mutex
+	activeResearch       map[string]context.CancelFunc
+	researchNow          func() time.Time
+	allowLegacyIntake    bool
 }
 
 // NewServer creates a new VALENTINA API server.

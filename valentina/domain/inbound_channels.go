@@ -118,7 +118,11 @@ type ChannelLeadResult struct {
 // lead insertion. No partial success or secondary copy of contact payloads.
 // Paused channels cannot be ingested even if a network response is in flight.
 func (s *Store) ImportChannelLeads(ctx context.Context, id, mode, expectedKind string, events []ChannelLeadEvent) ([]ChannelLeadResult, error) {
-	if len(events) > 100 {
+	return s.ImportChannelLeadsWithCursor(ctx, id, mode, expectedKind, events, nil)
+}
+
+func (s *Store) ImportChannelLeadsWithCursor(ctx context.Context, id, mode, expectedKind string, events []ChannelLeadEvent, cursor *IMAPCursor) ([]ChannelLeadResult, error) {
+	if len(events) > 100 || (mode == "imap_poll") != (cursor != nil) || (cursor != nil && cursor.Validity == 0) {
 		return nil, ErrChannelUnavailable
 	}
 	tx, e := s.db.BeginTx(ctx, nil)
@@ -165,6 +169,19 @@ func (s *Store) ImportChannelLeads(ctx context.Context, id, mode, expectedKind s
 		}
 		out = append(out, ChannelLeadResult{event.ExternalID, lead.LeadID, false})
 	}
+	if cursor != nil {
+		var previous IMAPCursor
+		err := tx.QueryRowContext(ctx, "SELECT uid_validity,last_uid FROM inbound_imap_cursors WHERE channel_id=?", id).Scan(&previous.Validity, &previous.LastUID)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil && previous.Validity == cursor.Validity && previous.LastUID > cursor.LastUID {
+			return nil, ErrChannelUnavailable
+		}
+		if _, e = tx.ExecContext(ctx, "INSERT INTO inbound_imap_cursors(channel_id,uid_validity,last_uid) VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET uid_validity=excluded.uid_validity,last_uid=excluded.last_uid", id, cursor.Validity, cursor.LastUID); e != nil {
+			return nil, e
+		}
+	}
 	if e = tx.Commit(); e != nil {
 		return nil, e
 	}
@@ -182,7 +199,7 @@ func (s *Store) ReserveChannelPoll(ctx context.Context, id string, now time.Time
 	if e = tx.QueryRowContext(ctx, `SELECT mode,enabled,last_poll_attempt,last_poll_status,poll_day,poll_count FROM inbound_channels WHERE channel_id=?`, id).Scan(&mode, &enabled, &last, &status, &day, &count); e != nil {
 		return ErrChannelUnavailable
 	}
-	if !enabled || mode != "json_poll" {
+	if !enabled || (mode != "json_poll" && mode != "imap_poll" && mode != "telegram_bot") {
 		return ErrChannelUnavailable
 	}
 	now = now.UTC()

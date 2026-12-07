@@ -216,6 +216,7 @@ var migrations = []migration{
 	{version: 14, stmt: projectSchema},
 	{version: 15, stmt: businessAgentRunSchema},
 	{version: 16, stmt: inboundChannelSchema + pipelineSchema},
+	{version: 17, stmt: inboundIMAPSchema},
 }
 
 // companiesTable is the CREATE TABLE statement for the companies table.
